@@ -105,6 +105,17 @@ describe('SsbjReportDetail', () => {
     expect(standardVersionRow?.nextElementSibling?.textContent).toBe('未入力');
   });
 
+  it('閲覧者が詳細に戻った場合も、プレビューと保存履歴と出力だけを移動先に表示する', async () => {
+    vi.mocked(getMySsbjRole).mockResolvedValue('viewer');
+    vi.mocked(getSsbjReport).mockResolvedValue({
+      ...REPORT,
+      review: { ...REPORT.review, status: 'approved', approvedVersionId: '5b1f0000-0000-4000-8000-000000000004' },
+    });
+    const { container } = await renderScreen();
+    const contentLinks = Array.from(container.querySelectorAll(`a[href^="/ssbj/${REPORT.id}/"]`), link => link.getAttribute('href'));
+    expect(contentLinks).toEqual([`/ssbj/${REPORT.id}/preview`, `/ssbj/${REPORT.id}/versions`]);
+  });
+
   it('存在しない・他組織のレポートは「見つかりません」を表示し、内容を出さない', async () => {
     vi.mocked(getSsbjReport).mockResolvedValue(null);
     const { container } = await renderScreen('5b1f0000-0000-4000-8000-0000000000ff');

@@ -3,14 +3,14 @@
 import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
 import { Card } from '@/components/ui/card';
-import { getVisibleSsbjReportContents, ssbjReportPath } from '../utils/reportContents';
+import { SSBJ_REPORT_CONTENTS, ssbjReportPath } from '../utils/reportContents';
 
 /** workingAccess = false（閲覧者）のときは、承認した保存版を見る画面だけを出す。 */
 export const SsbjReportContentsNav = ({ reportId, workingAccess = true }: { reportId: string; workingAccess?: boolean }) => (
   <Card>
     <h2 className="m-0 mb-3 text-base font-bold">レポートの内容</h2>
     <ul className="m-0 flex list-none flex-col gap-2 p-0">
-      {getVisibleSsbjReportContents(workingAccess).map(content => (
+      {SSBJ_REPORT_CONTENTS.filter(content => workingAccess || content.viewer).map(content => (
         <li key={content.path}>
           <Link
             href={ssbjReportPath(reportId, content.path)}

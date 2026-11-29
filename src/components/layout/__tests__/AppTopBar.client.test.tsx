@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
-import { act } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { focusElement, keyDown, render, type RenderResult } from '@/lib/testing/render';
+import { click, focusElement, render, type RenderResult } from '@/lib/testing/render';
 import { getMySsbjRole } from '@/features/ssbj/services/memberRoleService';
 import { AppTopBar } from '../AppTopBar.client';
 
@@ -18,123 +17,89 @@ let rendered: RenderResult;
 const mount = (path: string) => {
   pathname = path;
   rendered = render(<AppTopBar />);
-  return rendered.container.querySelector('nav')!;
+  return rendered.container.querySelector('nav[aria-label="パンくず"]')!;
 };
 
-const openTabMenu = (breadcrumb: HTMLElement, currentTab: string) => {
-  const trigger = breadcrumb.querySelector<HTMLButtonElement>('button[aria-current="page"]')!;
-  expect(trigger.textContent).toBe(currentTab);
-  focusElement(trigger);
-  keyDown(trigger, 'ArrowDown');
-};
+const links = (breadcrumb: Element) => Array.from(breadcrumb.querySelectorAll('a'), link => [link.textContent, link.getAttribute('href')]);
 
-const closeTabMenu = async (breadcrumb: HTMLElement) => {
-  keyDown(document.activeElement!, 'Escape');
-  await vi.waitFor(() => expect(document.activeElement).toBe(breadcrumb.querySelector('button')));
+const expectCurrent = (breadcrumb: Element, label: string) => {
+  const current = breadcrumb.querySelectorAll('[aria-current="page"]');
+  expect(current).toHaveLength(1);
+  expect(current[0].textContent).toBe(label);
+  expect(current[0].closest('a, button')).toBeNull();
+  expect(breadcrumb.querySelector('button, [role="menu"], [aria-haspopup]')).toBeNull();
 };
-
-const menuLinks = () => Array.from(document.querySelectorAll('a[role="menuitem"]'))
-  .map(link => [link.textContent, link.getAttribute('href')]);
 
 afterEach(() => {
   rendered?.unmount();
   vi.resetAllMocks();
 });
 
-it('同じレポートのタブ・詳細・一覧へ移動でき、移動先のタブ名を表示する', async () => {
-  vi.mocked(getMySsbjRole).mockResolvedValue('editor');
+it('上位階層を直接選べ、移動先が現在地になる', () => {
   const breadcrumb = mount(`${reportPath}/narratives`);
+  expect(links(breadcrumb)).toEqual([['SSBJレポート', '/ssbj'], ['レポート詳細', reportPath]]);
+  expectCurrent(breadcrumb, '四本柱の文章');
+  // 組織名は画面の階層ではなく、現在の組織を示す表示。
+  expect(rendered.container.textContent).toContain('テスト組織');
+  expect(breadcrumb.textContent).not.toContain('テスト組織');
+
+  const follow = (href: string) => {
+    const link = breadcrumb.querySelector<HTMLAnchorElement>(`a[href="${href}"]`)!;
+    focusElement(link);
+    expect(document.activeElement).toBe(link);
+    window.addEventListener('click', event => {
+      event.preventDefault();
+      pathname = link.getAttribute('href')!;
+    }, { once: true });
+    click(link);
+    rendered.rerender(<AppTopBar />);
+  };
+
+  follow(reportPath);
+  expect(links(breadcrumb)).toEqual([['SSBJレポート', '/ssbj']]);
+  expectCurrent(breadcrumb, 'レポート詳細');
+
+  follow('/ssbj');
+  expect(links(breadcrumb)).toEqual([]);
+  expectCurrent(breadcrumb, 'SSBJレポート');
   expect(getMySsbjRole).not.toHaveBeenCalled();
-  expect(Array.from(breadcrumb.querySelectorAll('a'), link => link.getAttribute('href')))
-    .toEqual(['/ssbj', reportPath]);
-
-  openTabMenu(breadcrumb, '四本柱の文章');
-  await act(async () => {});
-  const risks = document.querySelector<HTMLAnchorElement>(`a[role="menuitem"][href="${reportPath}/risks"]`)!;
-  expect(risks.textContent).toBe('リスク・機会');
-  window.addEventListener('click', event => {
-    event.preventDefault();
-    pathname = risks.getAttribute('href')!;
-  }, { once: true });
-  const trigger = breadcrumb.querySelector('button');
-  focusElement(risks);
-  keyDown(risks, 'Enter');
-  rendered.rerender(<AppTopBar />);
-  expect(breadcrumb.querySelector('[aria-current="page"]')?.textContent).toBe('リスク・機会');
-  await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
 });
 
-it('閲覧者のプレビューでは保存履歴と出力だけを移動先として表示する', async () => {
+it('印刷ビューからプレビュー・詳細・一覧に直接戻れる', () => {
+  const breadcrumb = mount(`${reportPath}/preview/print`);
+  expect(links(breadcrumb)).toEqual([
+    ['SSBJレポート', '/ssbj'], ['レポート詳細', reportPath], ['プレビュー', `${reportPath}/preview`],
+  ]);
+  expectCurrent(breadcrumb, '印刷・PDF');
+  // 狭い画面でも階層を隠さず、折り返す。
+  expect(breadcrumb.querySelector('ol')?.classList.contains('flex-wrap')).toBe(true);
+  expect(breadcrumb.querySelectorAll('a.hidden, li.hidden')).toHaveLength(0);
+});
+
+it('SSBJ の権限は一覧へのリンクを表示する', () => {
+  const breadcrumb = mount('/ssbj/roles');
+  expect(links(breadcrumb)).toEqual([['SSBJレポート', '/ssbj']]);
+  expectCurrent(breadcrumb, 'SSBJ の権限');
+});
+
+it.each([
+  [`${reportPath}/preview`, 'プレビュー'],
+  [`${reportPath}/versions`, '保存履歴と出力'],
+])('閲覧者が使う %s でも上位階層だけをリンクにし、別タブを提示しない', (path, label) => {
   vi.mocked(getMySsbjRole).mockResolvedValue('viewer');
-  const breadcrumb = mount(`${reportPath}/preview`);
-  openTabMenu(breadcrumb, 'プレビュー');
-  await act(async () => {});
-  expect(menuLinks()).toEqual([['保存履歴と出力', `${reportPath}/versions`]]);
-});
-
-it('同じタブでメニューを開き直すたびにロールを取得し、通信エラーと権限変更を反映する', async () => {
-  const { promise, reject } = Promise.withResolvers<never>();
-  vi.mocked(getMySsbjRole).mockReturnValueOnce(promise).mockResolvedValueOnce('editor').mockResolvedValueOnce('viewer');
-  const breadcrumb = mount(`${reportPath}/risks`);
-
-  openTabMenu(breadcrumb, 'リスク・機会');
-  const viewerLinks = [
-    ['プレビュー', `${reportPath}/preview`],
-    ['保存履歴と出力', `${reportPath}/versions`],
-  ];
-  expect(menuLinks()).toEqual(viewerLinks);
-
-  await act(async () => reject(new Error('ロールの取得に失敗しました')));
-  expect(menuLinks()).toEqual(viewerLinks);
-
-  await closeTabMenu(breadcrumb);
-  openTabMenu(breadcrumb, 'リスク・機会');
-  expect(menuLinks()).toEqual(viewerLinks);
-  await act(async () => {});
-  expect(menuLinks().slice(0, 2)).toEqual(viewerLinks);
-  expect(menuLinks()).toContainEqual(['四本柱の文章', `${reportPath}/narratives`]);
-
-  await closeTabMenu(breadcrumb);
-  openTabMenu(breadcrumb, 'リスク・機会');
-  expect(menuLinks()).toEqual(viewerLinks);
-  await act(async () => {});
-  expect(menuLinks()).toEqual(viewerLinks);
-  expect(getMySsbjRole).toHaveBeenCalledTimes(3);
-});
-
-it('同じレポートのタブへ移動したときも、移動前のロールを使わずに取得し直す', async () => {
-  const { promise, resolve } = Promise.withResolvers<'viewer'>();
-  vi.mocked(getMySsbjRole).mockResolvedValueOnce('editor').mockReturnValueOnce(promise);
-  const breadcrumb = mount(`${reportPath}/narratives`);
-  openTabMenu(breadcrumb, '四本柱の文章');
-  await act(async () => {});
-  expect(menuLinks()).toContainEqual(['リスク・機会', `${reportPath}/risks`]);
-
-  pathname = `${reportPath}/versions`;
-  rendered.rerender(<AppTopBar />);
-  expect(getMySsbjRole).toHaveBeenCalledTimes(2);
-  expect(breadcrumb.querySelector('[aria-current="page"]')?.textContent).toBe('保存履歴と出力');
-  expect(menuLinks()).toEqual([['プレビュー', `${reportPath}/preview`]]);
-  await act(async () => resolve('viewer'));
-  expect(menuLinks()).toEqual([['プレビュー', `${reportPath}/preview`]]);
-});
-
-it('レポート詳細では一覧へのリンクを出し、タブ用のロールは取得しない', () => {
-  const breadcrumb = mount(reportPath);
-  expect(breadcrumb.querySelector('a')?.getAttribute('href')).toBe('/ssbj');
-  expect(breadcrumb.querySelector('[aria-current="page"]')?.textContent).toBe('SSBJレポート詳細');
+  const breadcrumb = mount(path);
+  expect(links(breadcrumb)).toEqual([['SSBJレポート', '/ssbj'], ['レポート詳細', reportPath]]);
+  expectCurrent(breadcrumb, label);
   expect(getMySsbjRole).not.toHaveBeenCalled();
 });
 
 it.each([
   ['/locations/example', '拠点詳細'],
-  ['/ssbj/roles', 'SSBJ の権限'],
-  ['/ssbj', 'SSBJレポート'],
-  [`${reportPath}/preview/print`, 'SSBJレポート詳細'],
+  ['/dashboard', 'ダッシュボード'],
   [`${reportPath}/unknown`, 'SSBJレポート詳細'],
-])('%s では通常のパンくずを表示し、SSBJのロールは取得しない', (path, title) => {
+])('%s では従来と同じ画面名を表示する', (path, title) => {
   const breadcrumb = mount(path);
-  expect(breadcrumb.textContent).toBe(`テスト組織${title}`);
-  expect(breadcrumb.querySelector('a, button')).toBeNull();
+  expect(links(breadcrumb)).toEqual([]);
+  expectCurrent(breadcrumb, title);
   expect(getMySsbjRole).not.toHaveBeenCalled();
 });
