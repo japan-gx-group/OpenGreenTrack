@@ -8,6 +8,7 @@ import {
   Settings2,
   type LucideIcon,
 } from 'lucide-react';
+import { SSBJ_REPORT_CONTENTS, ssbjReportPath } from '@/features/ssbj/utils/reportContents';
 
 /**
  * サイドバーのナビゲーション定義（デザイン正のグループ分け）。
@@ -71,4 +72,39 @@ export const getPageTitle = (pathname: string): string | null => {
   const extra = EXTRA_PAGE_TITLES.find(entry => pathname.startsWith(entry.prefix));
   if (extra) return extra.label;
   return navMatch?.label ?? null;
+};
+
+/** パンくずの 1 段。上位階層には href があり、現在地には付けない。 */
+export type Breadcrumb = { label: string; href?: string };
+
+/** SSBJ は実在する画面の階層を並べる。それ以外の画面はこれまでどおり画面名 1 段。 */
+export const getBreadcrumbs = (pathname: string): Breadcrumb[] => {
+  const path = pathname.startsWith('/ssbj/') ? pathname.replace(/\/$/, '') : pathname;
+  const match = /^\/ssbj\/([^/]+)(?:\/([^/]+)(\/print)?)?$/.exec(path);
+  if (match) {
+    const [, segment, page, print] = match;
+    const root: Breadcrumb = { label: 'SSBJレポート', href: '/ssbj' };
+    if (segment === 'roles' && !page) return [root, { label: 'SSBJ の権限' }];
+
+    const content = SSBJ_REPORT_CONTENTS.find(item => item.path === page);
+    if ((!page || content) && (!print || page === 'preview')) {
+      try {
+        const reportId = decodeURIComponent(segment);
+        if (reportId !== 'roles' && reportId !== '.' && reportId !== '..' && !reportId.includes('/')) {
+          const detail = { label: 'レポート詳細' };
+          if (!content) return [root, detail];
+          const crumbs = [root, { ...detail, href: ssbjReportPath(reportId, '') }];
+          if (print) {
+            return [...crumbs, { label: content.label, href: ssbjReportPath(reportId, content.path) }, { label: '印刷・PDF' }];
+          }
+          return [...crumbs, { label: content.label }];
+        }
+      } catch {
+        // 不正な URL には存在しない上位階層へのリンクを作らない。
+      }
+    }
+  }
+
+  const title = getPageTitle(path);
+  return title ? [{ label: title }] : [];
 };
