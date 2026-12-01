@@ -12,13 +12,23 @@ export interface LocationWriteErrorLike {
 }
 
 // ログインが切れたときのコード。
-// - PGRST301 / PGRST303: アクセストークン（JWT）が無効、またはクレームの検証に失敗した（期限切れを含む）
-// - 42501: トークンが無く anon として送られた。locations は anon に何も GRANT しておらず、
-//   ログイン中（authenticated）なら RLS は組織一致のみを見るため、自組織への書き込みでは起こらない
-// どれも「権限が無い」のではなく、ログインし直せば解消するので、その案内を出す。
-const SESSION_EXPIRED_CODES = new Set(['PGRST301', 'PGRST303', '42501']);
+// PGRST301 / PGRST303: アクセストークン（JWT）が無効、またはクレームの検証に失敗した（期限切れを含む）。
+// どちらもログインし直せば解消するので、その案内を出す。
+const SESSION_EXPIRED_CODES = new Set(['PGRST301', 'PGRST303']);
 export const SESSION_EXPIRED_MESSAGE =
   'ログイン情報が確認できませんでした。再度ログインしてから取り込み直してください';
+
+// 42501（insufficient_privilege）は原因の異なる2つの失敗で返り、コードだけでは区別できない。
+// - トークンが無く anon として送られた（セッション切れ）。locations は anon に何も GRANT していない。
+//   → 再ログインで解消する
+// - ログイン中だが RLS の条件（組織の一致）に合わない。取込の最中に本人の所属組織が変わった場合など。
+//   → 再ログインでは解消しない
+// どちらでも誤りにならないよう、まず再ログインを、それでも解消しなければ管理者への問い合わせを案内する。
+// プロフィールを引き直して出し分ける案は採らない。出し分けが活きる場面がほとんど無く、
+// セッション切れのときはその問い合わせ自体も失敗するため。
+const PERMISSION_DENIED_CODE = '42501';
+export const PERMISSION_DENIED_MESSAGE =
+  '書き込みの権限が確認できませんでした。再度ログインしてから取り込み直してください。解消しない場合は、組織の管理者にお問い合わせください';
 
 // update().eq('id', …).single() が0件にマッチしたときのコード。
 // プレビューから実行までの間に、対象の拠点が削除された場合に起こる（削除したのが自分の別タブのこともある）。
@@ -38,6 +48,7 @@ export const toLocationWriteErrorMessage = (
   action: LocationWriteAction,
 ): string => {
   const code = error?.code;
+  if (code === PERMISSION_DENIED_CODE) return PERMISSION_DENIED_MESSAGE;
   if (code && SESSION_EXPIRED_CODES.has(code)) return SESSION_EXPIRED_MESSAGE;
   if (action === 'update' && code === NO_ROWS_CODE) return UPDATE_TARGET_MISSING_MESSAGE;
 

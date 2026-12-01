@@ -23,10 +23,21 @@ describe('toLocationWriteErrorMessage', () => {
   it.each([
     ['PGRST301', 'JWT could not be decoded'],
     ['PGRST303', 'JWT expired'],
-    ['42501', 'permission denied for table locations'],
   ])('ログイン切れを表すコード（%s）のとき、再ログインを案内する', (code, message) => {
     expect(toLocationWriteErrorMessage({ code, message }, 'update')).toBe(
       'ログイン情報が確認できませんでした。再度ログインしてから取り込み直してください',
+    );
+  });
+
+  // 42501 はセッション切れ（anon）でも、ログイン中の RLS 不一致でも返る。どちらにも当てはまる案内を出す。
+  it.each([
+    ['create', 'セッション切れ', 'permission denied for table locations'],
+    ['update', 'セッション切れ', 'permission denied for table locations'],
+    ['create', 'RLS 不一致', 'new row violates row-level security policy for table "locations"'],
+    ['update', 'RLS 不一致', 'new row violates row-level security policy for table "locations"'],
+  ] as const)('42501（%s・%s）のとき、再ログインと、解消しない場合の管理者への問い合わせを案内する', (action, _cause, message) => {
+    expect(toLocationWriteErrorMessage({ code: '42501', message }, action)).toBe(
+      '書き込みの権限が確認できませんでした。再度ログインしてから取り込み直してください。解消しない場合は、組織の管理者にお問い合わせください',
     );
   });
 
