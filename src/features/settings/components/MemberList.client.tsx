@@ -527,7 +527,7 @@ export const MemberList = ({ showToast }: { showToast: (message: string, type: '
       <Modal
         isOpen={isInviteOpen}
         onClose={closeInviteModal}
-        title="ユーザー招待"
+        title="メンバーの招待"
         size="lg"
       >
         {issuedInvite ? (

@@ -494,7 +494,7 @@ export const Dashboard = () => {
         <div className="gt-card" style={{ fontSize: '13px', color: 'var(--color-text-muted)' }}>
           <p style={{ margin: 0 }}>算定年度が登録されていません。企業・メンバー設定の「算定年度の管理」で年度を追加してください（追加は管理者が行います）。</p>
           <Link href="/settings/company" className="gt-btn" style={{ marginTop: '12px' }}>
-            企業設定へ
+            企業・メンバー設定へ
           </Link>
         </div>
       </div>
@@ -826,7 +826,7 @@ export const Dashboard = () => {
             !isYearlyLoading &&
             yearlyData.length > 0 && (
               <p style={{ fontSize: '12px', color: 'var(--color-text-muted)', marginTop: '8px' }}>
-                ※ 年度別は算定確定値（dashboard_aggregates）です。まだ算定していない年度は 0 と表示されます。
+                ※ 年度別は算定確定時点の集計値です。まだ算定していない年度は 0 と表示されます。
               </p>
             )
           ) : (

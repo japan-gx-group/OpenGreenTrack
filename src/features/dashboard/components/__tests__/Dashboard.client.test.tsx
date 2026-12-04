@@ -43,6 +43,7 @@ import {
   getDashboardData,
   getDashboardLocationOptions,
   getLocationDashboardData,
+  getYearlyEmissions,
 } from '../../services/dashboardService';
 
 const SCOPE3_NOTE = 'Scope 3 は年次で集計しているため、月別グラフには含まれていません';
@@ -231,5 +232,49 @@ describe('Dashboard 排出量上位拠点カードの表示条件', () => {
     await flush();
 
     expect(container.textContent).not.toContain(TOP_LOCATIONS_TITLE);
+  });
+});
+
+// 利用者に見せる文言。画面名はナビの表記（企業・メンバー設定）にそろえ、DB のテーブル名は出さない。
+describe('Dashboard の文言', () => {
+  const registeredFiscalYears = fiscalYearMock.fiscalYears;
+
+  beforeEach(() => {
+    vi.mocked(getDashboardData).mockReset().mockResolvedValue(dashboardData(0, 0));
+    vi.mocked(getDashboardLocationOptions).mockReset().mockResolvedValue([]);
+    vi.mocked(getYearlyEmissions).mockReset();
+  });
+
+  afterEach(() => {
+    mounted?.unmount();
+    mounted = null;
+    fiscalYearMock.fiscalYears = registeredFiscalYears;
+  });
+
+  it('算定年度が 1 件も無いとき、設定画面へのボタンをナビと同じ「企業・メンバー設定へ」と表示する', async () => {
+    fiscalYearMock.fiscalYears = [];
+    mounted = render(<Dashboard />);
+    await flush();
+
+    const link = mounted.container.querySelector<HTMLAnchorElement>('a[href="/settings/company"]');
+    expect(link?.textContent?.trim()).toBe('企業・メンバー設定へ');
+  });
+
+  it('年度別の表示に切り替えたとき、注記をテーブル名を含まない文言で表示する', async () => {
+    vi.mocked(getYearlyEmissions).mockResolvedValue([
+      { fiscalYearId: 'fy2025', year: 2025, name: '2025年度', scope1: 12, scope2: 12, scope3: 0 },
+    ]);
+    const container = await renderDashboard(dashboardData(0, 0));
+
+    const yearButton = Array.from(container.querySelectorAll('button')).find(
+      button => button.textContent === '年度別',
+    );
+    click(yearButton!);
+    await flush();
+
+    const note = Array.from(container.querySelectorAll('p')).find(p => p.textContent?.startsWith('※ 年度別'));
+    expect(note?.textContent?.trim()).toBe(
+      '※ 年度別は算定確定時点の集計値です。まだ算定していない年度は 0 と表示されます。',
+    );
   });
 });
