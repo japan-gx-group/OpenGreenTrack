@@ -694,7 +694,7 @@ OGT の削減目標（基準年度 + 年度ごとの削減率。`docs/functional
 
 | 対象 | 内容 |
 |---|---|
-| 全体テスト（ローカルのみ） | `e2e/ssbj/r1-acceptance.e2e.ts`（16 手順を順に実行）、`e2e/ssbj/support.ts`・`global-setup.ts`・`global-teardown.ts`。設定は `playwright.ssbj.config.ts`。承認ロック・操作履歴・復元などは `e2e/ssbj/r1-requirements.e2e.ts`（10 手順。同じ設定で一緒に流れる） |
+| 全体テスト（ローカルのみ） | `e2e/ssbj/r1-acceptance.e2e.ts`（17 手順を順に実行）、`e2e/ssbj/support.ts`・`global-setup.ts`・`global-teardown.ts`。設定は `playwright.ssbj.config.ts`。承認ロック・操作履歴・復元などは `e2e/ssbj/r1-requirements.e2e.ts`（10 手順。同じ設定で一緒に流れる） |
 | 単体テスト（CI で実行） | `__fixtures__/fictionalReportTexts.ts`（架空の保存版の値を「開示する内容」「内部記録」「GHG の数値」に分けた一覧）を使い、`versionCsv.test.ts`・`SsbjPreviewDocument.test.tsx` で欠落と取り違えを、`ogtCandidateService.test.ts` で二重加算を、`fictionalReport.test.ts` で架空の保存版が全セクションを含むことを確かめる |
 | 修正 | レポートの新規作成ダイアログが、高さ 720px 程度の画面で「作成する」まで届かなかった（ダイアログの中をスクロールできるようにした） |
 
@@ -714,6 +714,7 @@ T14 の確認事項と、確かめている場所:
 | 再表示（開き直しても入力が残る） | 2・7 | — |
 | 他組織からのアクセスの拒否（画面 8 つ・API 3 つ・テーブル 8 つ・書き込み・service_role 限定の RPC） | 15 | 各テーブルの `scripts/db/__tests__/ssbj*Policy.test.ts` |
 | 欠損と 0 の区別（書いていない項目は「未入力」、判断していない要求は「未確認」、算定値の無い区分は「未算定」で値は空） | 16 | `versionCsv.test.ts` |
+| パンくずから上位階層へ直接移動（320px 幅でもリンクを表示し、Enter で移動できる） | 17 | `AppTopBar.client.test.tsx`、`navItems.test.ts` |
 | 二重加算が無い（採用し直しても 1 件、Scope 3 の合計＝カテゴリ別の合計、サプライヤー別の値は合計に足さない） | 11 | `ogtCandidateService.test.ts`・`versionCsv.test.ts` |
 | 同時保存（読み込んだ後に別の画面で内容が変わったら、保存版の作成を競合として止める） | 13 | 保存 API の `route.test.ts` |
 | 元データ更新後も保存版が変わらない（作業中の文章・OGT の値を変えても、保存版の DB・印刷ビュー・CSV が同じ） | 12・14 | — |

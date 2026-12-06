@@ -14,6 +14,7 @@ import { SSBJ_REPORT_CONTENTS, ssbjReportPath } from '@/features/ssbj/utils/repo
  * サイドバーのナビゲーション定義（デザイン正のグループ分け）。
  * パンくず（AppTopBar）も画面名をこの定義から引くため、
  * 画面を増やすときはここ1か所に足せば両方に反映される。
+ * SSBJ レポート内の子画面名は詳細のナビゲーションと SSBJ_REPORT_CONTENTS を共用する。
  */
 export type NavItem = {
   path: string;

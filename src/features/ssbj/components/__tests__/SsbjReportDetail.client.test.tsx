@@ -112,7 +112,10 @@ describe('SsbjReportDetail', () => {
       review: { ...REPORT.review, status: 'approved', approvedVersionId: '5b1f0000-0000-4000-8000-000000000004' },
     });
     const { container } = await renderScreen();
-    const contentLinks = Array.from(container.querySelectorAll(`a[href^="/ssbj/${REPORT.id}/"]`), link => link.getAttribute('href'));
+    const contents = Array.from(container.querySelectorAll('h2'))
+      .find(heading => heading.textContent === 'レポートの内容')?.closest('[data-slot="card"]');
+    expect(contents).not.toBeNull();
+    const contentLinks = Array.from(contents!.querySelectorAll(`a[href^="/ssbj/${REPORT.id}/"]`), link => link.getAttribute('href'));
     expect(contentLinks).toEqual([`/ssbj/${REPORT.id}/preview`, `/ssbj/${REPORT.id}/versions`]);
   });
 
