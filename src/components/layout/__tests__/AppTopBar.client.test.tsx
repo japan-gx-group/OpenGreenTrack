@@ -66,12 +66,9 @@ it('上位階層を直接選べ、移動先が現在地になる', () => {
   expectCurrent(breadcrumb, 'SSBJレポート');
 });
 
-it('印刷ビューのURLに対応する上位階層のリンクを組み立てる', () => {
-  const breadcrumb = mount(`${reportPath}/preview/print`)!;
-  expect(links(breadcrumb)).toEqual([
-    ['SSBJレポート', '/ssbj'], ['レポート詳細', reportPath], ['プレビュー', `${reportPath}/preview`],
-  ]);
-  expectCurrent(breadcrumb, '印刷・PDF');
+it('印刷用の別タブにはパンくずも上位階層のリンクも描画しない', () => {
+  expect(mount(`${reportPath}/preview/print`)).toBeNull();
+  expect(rendered.container.querySelector('header a, header [aria-current="page"]')).toBeNull();
 });
 
 it('SSBJ の権限は一覧へのリンクを表示する', () => {

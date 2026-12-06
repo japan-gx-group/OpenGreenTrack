@@ -25,10 +25,9 @@ describe('getBreadcrumbs', () => {
     expect(getBreadcrumbs(`${detailPath}/${path}`)).toEqual([root, detail, { label }]);
   });
 
-  it('印刷ビューはプレビューも上位階層に含める', () => {
-    expect(getBreadcrumbs(`${detailPath}/preview/print`)).toEqual([
-      root, detail, { label: 'プレビュー', href: `${detailPath}/preview` }, { label: '印刷・PDF' },
-    ]);
+  it('印刷用の別タブにはパンくずを出さない', () => {
+    expect(getBreadcrumbs(`${detailPath}/preview/print`)).toEqual([]);
+    expect(getBreadcrumbs(`${detailPath}/preview/print/`)).toEqual([]);
   });
 
   it('SSBJ の権限はレポート詳細ではなく一覧の下の階層とする', () => {

@@ -96,6 +96,7 @@ const openPrintUrl = async (url: string): Promise<Page> => {
   await print.addInitScript(() => { window.print = () => undefined; });
   await print.goto(url);
   await expect(print.getByTestId('ssbj-preview-source')).toBeVisible();
+  await expect(print.locator('header nav[aria-label="パンくず"]')).toHaveCount(0);
   return print;
 };
 
