@@ -1,4 +1,4 @@
-// 排出量推移グラフ（Y軸・ツールチップ）の表示用フォーマッタ。
+// 排出量グラフ（Y軸・ツールチップ）の表示用フォーマッタ。ダッシュボードの排出量推移グラフと拠点詳細の月別グラフで共有する。
 // ツールチップの表示規則は共通フォーマッタ formatEmissionsNumber に置き、ここではどちらの精度を使うかだけを決める。
 // Y軸の目盛りだけは例外で、共通フォーマッタのどちらの精度も合わないためここで整形する（理由は下のコメント）。
 import { formatEmissionsNumber } from '@/lib/emissionsFormat';
@@ -12,8 +12,8 @@ export const formatEmissionsAxisTick = (value: number): string =>
   value.toLocaleString('ja-JP', { maximumFractionDigits: 3 });
 
 /**
- * ツールチップの値。KPI カードと同じ要約表示にして、同じ画面で桁がずれないようにする。
- * 前年度ラインは未記録の月を null で持つため、null は「データなし」と明示する。
+ * ツールチップの値。KPI カード・Scope 別カードと同じ要約表示にして、同じ画面で桁がずれないようにする。
+ * ダッシュボードの前年度ラインは未記録の月を null で持つため、null は「データなし」と明示する。
  */
 export const formatEmissionsTooltipValue = (value: unknown): string => {
   if (value === null || value === undefined) {
