@@ -23,7 +23,7 @@ vi.mock('@/lib/supabase/admin', () => ({
 
 import { IDEA_IMPORT_SQLSTATE } from '@/features/factors/services/ideaImportServer';
 import { DELETE } from '../route';
-import { WRITE_FORBIDDEN_MESSAGE } from '@/lib/writePermission';
+import { WRITE_FORBIDDEN_MESSAGE } from '@/lib/writeForbiddenMessage';
 
 const IMPORT_ID = '019890ab-1234-4cde-8f01-23456789abcd';
 

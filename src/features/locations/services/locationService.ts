@@ -5,7 +5,8 @@
 // このファイルで「DBの列（enum・英語名）」と「画面表示用の LocationRecord」の相互変換を行う。
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/client';
-import { WRITE_FORBIDDEN_MESSAGE, isWriteForbidden, throwIfWriteForbidden } from '@/lib/writePermission';
+import { WRITE_FORBIDDEN_MESSAGE } from '@/lib/writeForbiddenMessage';
+import { isWriteForbidden, throwIfWriteForbidden } from '@/lib/writePermission';
 import { refreshDashboardAggregates } from '@/features/scope-analysis/services/scope3MethodService';
 import {
   LOCATION_DELETE_BLOCKED_MESSAGE,

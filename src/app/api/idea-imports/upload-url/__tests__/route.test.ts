@@ -37,7 +37,7 @@ import {
   resetIdeaUploadUrlQuota,
 } from '@/features/factors/services/ideaImportServer';
 import { POST } from '../route';
-import { WRITE_FORBIDDEN_MESSAGE } from '@/lib/writePermission';
+import { WRITE_FORBIDDEN_MESSAGE } from '@/lib/writeForbiddenMessage';
 
 const ORG_ID = '0198a0b1-1111-4aaa-8bbb-000000000001';
 

@@ -9,7 +9,7 @@ vi.mock('@/lib/currentProfile', () => ({
 }));
 
 import { ADMIN_ONLY_MESSAGE, SIGNED_OUT_MESSAGE, requireAdmin, requireWrite } from '../authz';
-import { WRITE_FORBIDDEN_MESSAGE } from '../writePermission';
+import { WRITE_FORBIDDEN_MESSAGE } from '../writeForbiddenMessage';
 
 const profile = (role: 'admin' | 'logger' | 'viewer') => ({
   id: 'user-1',

@@ -9,7 +9,7 @@
 
 import 'server-only';
 import { getCurrentProfile, type CurrentProfile } from '@/lib/currentProfile';
-import { WRITE_FORBIDDEN_MESSAGE } from '@/lib/writePermission';
+import { WRITE_FORBIDDEN_MESSAGE } from '@/lib/writeForbiddenMessage';
 import { canWrite, isAdmin } from '@/types/role';
 
 export const SIGNED_OUT_MESSAGE = 'セッションが確認できません。ログインし直してください';

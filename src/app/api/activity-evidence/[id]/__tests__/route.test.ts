@@ -29,7 +29,7 @@ vi.mock('@/features/activity-evidence/services/evidenceServer', async (importOri
 
 import { resetEvidenceUploadUrlQuota } from '@/features/activity-evidence/services/evidenceServer';
 import { DELETE as deleteEvidence } from '../route';
-import { WRITE_FORBIDDEN_MESSAGE } from '@/lib/writePermission';
+import { WRITE_FORBIDDEN_MESSAGE } from '@/lib/writeForbiddenMessage';
 
 const ORG = '11111111-1111-1111-1111-111111111111';
 const FILE_ID = '44444444-4444-4444-8444-444444444444';

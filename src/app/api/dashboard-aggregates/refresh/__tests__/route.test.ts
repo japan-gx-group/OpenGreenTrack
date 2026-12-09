@@ -30,7 +30,7 @@ vi.mock('@/lib/supabase/admin', () => ({
 }));
 
 import { POST } from '../route';
-import { WRITE_FORBIDDEN_MESSAGE } from '@/lib/writePermission';
+import { WRITE_FORBIDDEN_MESSAGE } from '@/lib/writeForbiddenMessage';
 
 const postRequest = (body: unknown) =>
   new Request('http://localhost/api/dashboard-aggregates/refresh', {

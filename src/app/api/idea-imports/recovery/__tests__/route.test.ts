@@ -25,7 +25,7 @@ vi.mock('@/features/factors/services/ideaImportServer', () => ({
 }));
 
 import { POST } from '../route';
-import { WRITE_FORBIDDEN_MESSAGE } from '@/lib/writePermission';
+import { WRITE_FORBIDDEN_MESSAGE } from '@/lib/writeForbiddenMessage';
 
 describe('POST /api/idea-imports/recovery', () => {
   beforeEach(() => {

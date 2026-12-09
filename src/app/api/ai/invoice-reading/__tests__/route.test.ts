@@ -33,7 +33,7 @@ vi.mock('@/lib/supabase/server', () => ({
 vi.mock('@/features/invoice-reading/services/readInvoice', () => ({ readInvoice: mocks.readInvoice }));
 
 import { POST } from '../route';
-import { WRITE_FORBIDDEN_MESSAGE } from '@/lib/writePermission';
+import { WRITE_FORBIDDEN_MESSAGE } from '@/lib/writeForbiddenMessage';
 
 const PDF = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31]);
 const EVIDENCE_ID = '0b6f1c1e-2f7a-4a39-9d55-7f1d2a3b4c5d';

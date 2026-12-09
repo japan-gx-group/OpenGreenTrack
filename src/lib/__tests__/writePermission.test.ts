@@ -8,7 +8,8 @@ vi.mock('@/lib/supabase/client', () => ({
   createClient: () => ({ rpc: mocks.rpc }),
 }));
 
-import { WRITE_FORBIDDEN_MESSAGE, isWriteForbidden, throwIfWriteForbidden } from '../writePermission';
+import { WRITE_FORBIDDEN_MESSAGE } from '../writeForbiddenMessage';
+import { isWriteForbidden, throwIfWriteForbidden } from '../writePermission';
 
 describe('isWriteForbidden', () => {
   beforeEach(() => {

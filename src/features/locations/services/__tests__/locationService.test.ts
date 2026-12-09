@@ -88,11 +88,7 @@ const { throwIfWriteForbidden, isWriteForbidden } = vi.hoisted(() => ({
   throwIfWriteForbidden: vi.fn(),
   isWriteForbidden: vi.fn(),
 }));
-vi.mock('@/lib/writePermission', () => ({
-  WRITE_FORBIDDEN_MESSAGE: '閲覧者は閲覧のみ可能です。編集はできません',
-  throwIfWriteForbidden,
-  isWriteForbidden,
-}));
+vi.mock('@/lib/writePermission', () => ({ throwIfWriteForbidden, isWriteForbidden }));
 
 import { addLocation, addLocations, deleteLocation, updateLocations } from '../locationService';
 

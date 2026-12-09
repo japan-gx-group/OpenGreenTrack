@@ -29,7 +29,7 @@ vi.mock('@/features/activity-evidence/services/evidenceServer', async (importOri
 
 import { resetEvidenceUploadUrlQuota } from '@/features/activity-evidence/services/evidenceServer';
 import { POST as postFinalize } from '../route';
-import { WRITE_FORBIDDEN_MESSAGE } from '@/lib/writePermission';
+import { WRITE_FORBIDDEN_MESSAGE } from '@/lib/writeForbiddenMessage';
 
 const ORG = '11111111-1111-1111-1111-111111111111';
 const UPLOAD_PATH = `${ORG}/activity-evidence/33333333-3333-4333-8333-333333333333`;
