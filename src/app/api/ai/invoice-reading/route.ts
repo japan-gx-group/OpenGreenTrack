@@ -1,6 +1,6 @@
 // 請求書の AI 読取り（POST）。データ入力の「請求書から読み取る」から呼ぶ。
 //
-// 全メンバーが呼べる（データ入力は全員が使えるため）。読むのは保存済みの帳票（activity_evidence_files）で、
+// 閲覧者を除く全メンバーが呼べる（データ入力は閲覧者以外が使えるため。閲覧者は requireWrite で 403）。読むのは保存済みの帳票（activity_evidence_files）で、
 // JSON で帳票の ID を受け取り、ログイン中の人のセッションで帳票の行と Storage のファイルを読む（RLS と
 // import_files_select_own_organization で自組織の帳票に限る）。組織 ID はリクエストから受け取らない。
 // 帳票は先に POST /api/activity-evidence で保存しておく（AI を使わなくても記録の根拠として残すため）。

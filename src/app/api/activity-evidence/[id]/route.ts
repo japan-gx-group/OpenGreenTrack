@@ -1,5 +1,5 @@
 // 活動量の帳票の削除（DELETE）。どの記録にも紐づいていない帳票だけを、Storage のファイルと一緒に消す。
-// 全メンバーが呼べる（帳票の削除は全員に許す）。service_role で消すため、帳票がログイン中の組織のものかを確かめる。
+// 閲覧者を除く全メンバーが呼べる（帳票の削除は閲覧者以外に許す。閲覧者は requireWrite で 403）。service_role で消すため、帳票がログイン中の組織のものかを確かめる。
 
 import { NextResponse } from 'next/server';
 import { requireWrite } from '@/lib/authz';

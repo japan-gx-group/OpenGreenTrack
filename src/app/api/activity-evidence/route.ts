@@ -1,7 +1,7 @@
 // 活動量の帳票の保存（POST）。POST /api/activity-evidence/upload-url で発行した URL に上げたファイルのパスを受け取り、
 // 中身（先頭のバイト・大きさ）を確かめてから帳票として保存する。本体は features/activity-evidence/services/evidenceServer.ts。
 //
-// 全メンバーが呼べる。service_role で RLS を越えるため、受け取ったパスがログイン中の組織向けに発行した形かを
+// 閲覧者を除く全メンバーが呼べる（閲覧者は requireWrite で 403）。service_role で RLS を越えるため、受け取ったパスがログイン中の組織向けに発行した形かを
 // Storage に触れる前に確かめる（他組織のパスなら、他人のファイルかもしれないので消しもしない）。
 
 import { NextResponse } from 'next/server';
