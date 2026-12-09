@@ -3,7 +3,7 @@
 // service_role 限定の RPC delete_idea_import（supabase/migrations/20260831000002_rpc.sql）が保証する。
 //
 // 認証ガード: ログイン済みユーザーの自組織のインポートのみ削除できる
-// （組織スコープは RPC 引数 p_organization_id で強制。ロール判定はしない）。
+// （組織スコープは RPC 引数 p_organization_id で強制。閲覧者は requireWrite で 403 にする）。
 
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
