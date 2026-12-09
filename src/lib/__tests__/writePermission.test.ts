@@ -8,7 +8,28 @@ vi.mock('@/lib/supabase/client', () => ({
   createClient: () => ({ rpc: mocks.rpc }),
 }));
 
-import { WRITE_FORBIDDEN_MESSAGE, throwIfWriteForbidden } from '../writePermission';
+import { WRITE_FORBIDDEN_MESSAGE, isWriteForbidden, throwIfWriteForbidden } from '../writePermission';
+
+describe('isWriteForbidden', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('DB が書けないと答えたときだけ true を返す', async () => {
+    mocks.rpc.mockResolvedValue({ data: false, error: null });
+    await expect(isWriteForbidden()).resolves.toBe(true);
+    expect(mocks.rpc).toHaveBeenCalledWith('current_user_can_edit');
+    mocks.rpc.mockResolvedValue({ data: true, error: null });
+    await expect(isWriteForbidden()).resolves.toBe(false);
+  });
+
+  it('確かめられないとき（エラー・通信の失敗）は false を返す', async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: { message: 'boom' } });
+    await expect(isWriteForbidden()).resolves.toBe(false);
+    mocks.rpc.mockRejectedValue(new TypeError('Failed to fetch'));
+    await expect(isWriteForbidden()).resolves.toBe(false);
+  });
+});
 
 describe('throwIfWriteForbidden', () => {
   beforeEach(() => {

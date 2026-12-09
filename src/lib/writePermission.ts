@@ -11,17 +11,23 @@ import { createClient } from '@/lib/supabase/client';
 export const WRITE_FORBIDDEN_MESSAGE = '閲覧者は閲覧のみ可能です。編集はできません';
 
 /**
- * 書き込み（update / delete が 0 件、または insert / upsert の失敗）のあとに呼ぶ。
- * DB の current_user_can_edit() が false なら WRITE_FORBIDDEN_MESSAGE の Error を投げる。
- * 確かめられないとき（通信の失敗など）は何もしない（呼び出し元の案内のままにする）。
+ * DB の current_user_can_edit() が false なら true を返す。
+ * 確かめられないとき（エラー・通信の失敗）は false を返す（呼び出し元の案内のままにする）。
  * 書き込みの前ではなく失敗したときだけ呼ぶので、成功した保存に問い合わせは増えない。
  */
-export const throwIfWriteForbidden = async (): Promise<void> => {
-  let result: { data: unknown; error: unknown };
+export const isWriteForbidden = async (): Promise<boolean> => {
   try {
-    result = await createClient().rpc('current_user_can_edit');
+    const { data, error } = await createClient().rpc('current_user_can_edit');
+    return !error && data === false;
   } catch {
-    return;
+    return false;
   }
-  if (!result.error && result.data === false) throw new Error(WRITE_FORBIDDEN_MESSAGE);
+};
+
+/**
+ * 書き込み（update / delete が 0 件、または insert / upsert の失敗）のあとに呼ぶ。
+ * 書けないと確かめられたら WRITE_FORBIDDEN_MESSAGE の Error を投げ、それ以外は何もしない。
+ */
+export const throwIfWriteForbidden = async (): Promise<void> => {
+  if (await isWriteForbidden()) throw new Error(WRITE_FORBIDDEN_MESSAGE);
 };
