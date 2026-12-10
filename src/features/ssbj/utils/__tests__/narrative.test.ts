@@ -156,6 +156,22 @@ describe('ssbjNextNarrativeToEdit', () => {
     expect(ssbjNextNarrativeToEdit(answered, ids[0])).toBe(ids[2]);
   });
 
+  it('非該当の項目も、進み具合と同じく済みとして飛ばす', () => {
+    const ids = entries.map(entry => entry.itemId);
+    const notApplicable = entries.map((entry, index) => index === 1
+      ? { ...entry, text: { disclosure: { state: 'not_applicable' as const }, internalNote: null } }
+      : entry);
+    expect(ssbjNextNarrativeToEdit(notApplicable, ids[0])).toBe(ids[2]);
+  });
+
+  it('任意の企業固有の補足には止まらない（進み具合に数えない項目）', () => {
+    const requirementIds = entries.filter(entry => entry.item?.kind === 'requirement').map(entry => entry.itemId);
+    const supplementIds = entries.filter(entry => entry.item?.kind === 'company_supplement').map(entry => entry.itemId);
+    expect(supplementIds.length).toBeGreaterThan(0);
+    // 章の最後の要求の項目の後ろには、未入力の補足しか無い。
+    expect(ssbjNextNarrativeToEdit(entries, requirementIds[requirementIds.length - 1])).toBeNull();
+  });
+
   it('後ろに残りが無ければ null', () => {
     const ids = entries.map(entry => entry.itemId);
     expect(ssbjNextNarrativeToEdit(entries, ids[ids.length - 1])).toBeNull();

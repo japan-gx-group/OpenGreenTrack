@@ -688,7 +688,7 @@ describe('SsbjNarratives（書き始めれば入力済み・保存して次へ�
     click(buttonIn(card, '編集'));
     setSelectValue(card.querySelector('select')!, 'not_applicable');
     click(buttonIn(card, '選択肢から下書きを作る'));
-    click(buttonIn(card, '下書きを本文の後ろに追加'));
+    click(buttonIn(card, '下書きを本文の末尾に追加'));
     expect(textareaIn(card).value.startsWith(`${saved}\n\n`)).toBe(true);
     expect(card.querySelector('select')?.value).toBe('answered');
   });
