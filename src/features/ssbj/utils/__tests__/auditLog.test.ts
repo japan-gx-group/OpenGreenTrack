@@ -8,6 +8,7 @@ import {
   ssbjAuditTargetLabel,
   ssbjReopenNotice,
 } from '../auditLog';
+import { findSsbjRequirement } from '../requirementMaster';
 
 const log = (overrides: Partial<SsbjAuditLog>): SsbjAuditLog => ({
   id: 1,
@@ -34,6 +35,16 @@ describe('ssbjAuditTargetLabel', () => {
     expect(ssbjAuditTargetLabel(log({ targetType: 'version', details: { versionNumber: 3 } }))).toBe('保存版: 版 3');
     expect(ssbjAuditTargetLabel(log({ targetType: 'narrative', targetId: 'governance.removed_item' })))
       .toBe('ガバナンス・戦略等の文章: governance.removed_item');
+  });
+
+  it('画面用（hideIds）は項目 ID・要求 ID・候補 ID を出さず、判断は要約と項番号で出す', () => {
+    const screen = (overrides: Partial<SsbjAuditLog>) => ssbjAuditTargetLabel(log(overrides), { hideIds: true });
+    expect(screen({ targetType: 'narrative', targetId: 'governance.oversight_body' })).toBe('ガバナンス・戦略等の文章: 監督する機関・責任者');
+    expect(screen({ targetType: 'narrative', targetId: 'governance.removed_item' })).toBe('ガバナンス・戦略等の文章: 一覧に無い項目');
+    expect(screen({ targetType: 'judgement', targetId: 'REQ-GEN-001' }))
+      .toBe(`該当性・重要性の判断: ${findSsbjRequirement('REQ-GEN-001')!.summary}（一般基準 9(1)）`);
+    expect(screen({ targetType: 'judgement', targetId: 'REQ-GEN-999' })).toBe('該当性・重要性の判断: 一覧に無い要求');
+    expect(screen({ targetType: 'risk_candidate', targetId: 'common.removed_candidate' })).toBe('業種の候補への判断: 一覧に無い候補');
   });
 });
 

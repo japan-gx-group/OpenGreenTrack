@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label';
 import { SSBJ_SECTION_LABELS, type SsbjFieldState, type SsbjItemId, type SsbjSectionId } from '../types';
 import { SSBJ_FIELD_STATE_LABELS } from '../utils/fieldValue';
 import { ssbjNarrativeAnchorId, ssbjNarrativeProgress, type SsbjNarrativeEntry } from '../utils/narrative';
+import { ssbjItemLabel } from '../utils/requirementMaster';
 
 // 状態ごとの印の見た目。入力済みは塗り、未確認は注意の色、非該当は薄い塗り、未入力は枠だけ。
 const MARK_CLASSES: Record<SsbjFieldState, string> = {
@@ -68,7 +69,7 @@ export const SsbjNarrativeToc = ({
               <span className="flex flex-wrap gap-1">
                 {entries.filter(entry => entry.item !== null).map(entry => {
                   const state = entry.text.disclosure.state;
-                  const label = `${entry.item?.label ?? entry.itemId}（${SSBJ_FIELD_STATE_LABELS[state]}）`;
+                  const label = `${ssbjItemLabel(entry.itemId)}（${SSBJ_FIELD_STATE_LABELS[state]}）`;
                   return (
                     <a
                       key={entry.itemId}

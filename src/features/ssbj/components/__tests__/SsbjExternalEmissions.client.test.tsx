@@ -120,6 +120,10 @@ describe('SsbjExternalEmissions', () => {
     setInputValue(document.querySelector<HTMLInputElement>('#external-value')!, '5');
     setInputValue(document.querySelector<HTMLInputElement>('#external-calculated-by')!, '子会社 A');
     setTextarea('external-method', '電力使用量×係数');
+    // 根拠文書の選択肢は資料名と項目の名前で出す（項目 ID は出さない）。
+    const evidenceOptions = Array.from(document.querySelectorAll<HTMLOptionElement>('#external-evidence option')).map(option => option.textContent);
+    expect(evidenceOptions).toContain(`${fictionalEvidence[0].documentTitle}（監督する機関・責任者）`);
+    expect(evidenceOptions.join('')).not.toContain('governance.');
     setSelect('external-evidence', fictionalEvidence[0].id);
     setSelect('external-confirmed-by', '5b1f0000-0000-4000-8000-000000000005');
     await act(async () => { click(button('保存する')); });

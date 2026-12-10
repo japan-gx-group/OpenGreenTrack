@@ -39,7 +39,14 @@ import {
 } from './judgement';
 import { EMPTY_SSBJ_DISCLOSABLE_TEXT } from './narrative';
 import { OGT_DATA_QUALITY_LABELS, formatScope2BasisTotal, ogtMethodLabel, ogtValueKey, ogtValueLabel } from './ogtValue';
-import { SSBJ_NARRATIVE_ITEMS, SSBJ_REQUIREMENTS, findSsbjNarrativeItem, findSsbjRequirement } from './requirementMaster';
+import {
+  SSBJ_NARRATIVE_ITEMS,
+  SSBJ_REQUIREMENTS,
+  SSBJ_UNKNOWN_REQUIREMENT_LABEL,
+  findSsbjRequirement,
+  formatRequirementReferences,
+  ssbjItemLabel,
+} from './requirementMaster';
 import { formatLinkTargetWithLabel } from './riskOpportunity';
 
 // ---------------------------------------------------------------------------
@@ -206,10 +213,10 @@ export type SsbjVersionChange = {
   key: string;
   /** まとまりの名前（例「ガバナンス・戦略等の文章」）。 */
   group: string;
-  /** 項目の名前（要求項目マスターの名前など）。 */
+  /** 項目の名前（要求項目マスターの名前など。マスターに無い項目・要求は「一覧に無い項目」などで、ID は出さない）。 */
   title: string;
-  /** 小さく添える ID（項目 ID・要求 ID）。無ければ null。 */
-  id: string | null;
+  /** 小さく添える項番号（判断の要求の「一般基準 9(1)」など）。無ければ null。画面に出すため、項目 ID・要求 ID は入れない。 */
+  reference: string | null;
   status: 'added' | 'removed' | 'changed';
   fields: SsbjVersionFieldChange[];
 };
@@ -268,7 +275,7 @@ type Keyed<T> = {
   /** 項目のキー（同じ項目かどうかの判定に使う）。 */
   keyOf: (item: T) => string;
   titleOf: (item: T) => string;
-  idOf?: (item: T) => string | null;
+  referenceOf?: (item: T) => string | null;
   /** 片方の版に無い項目の代わり。指定すれば added / removed にせず、既定の値（未入力など）と比べる。 */
   emptyOf?: (key: string) => T;
   /** 並べる順。指定が無ければ後の版の順、消えた項目は前の版の順で後ろに足す。 */
@@ -304,7 +311,7 @@ const compareLists = <T>(spec: Keyed<T>, before: readonly T[], after: readonly T
       key: `${spec.group}:${key}`,
       group: spec.group,
       title: spec.titleOf(shown),
-      id: spec.idOf?.(shown) ?? null,
+      reference: spec.referenceOf?.(shown) ?? null,
       status,
       fields,
     }];
@@ -335,8 +342,7 @@ const REPORT_FIELDS: FieldSpec<SsbjReportRecord>[] = [
 const NARRATIVES: Keyed<SsbjNarrative> = {
   group: 'ガバナンス・戦略等の文章',
   keyOf: narrative => narrative.itemId,
-  titleOf: narrative => findSsbjNarrativeItem(narrative.itemId)?.label ?? narrative.itemId,
-  idOf: narrative => narrative.itemId,
+  titleOf: narrative => ssbjItemLabel(narrative.itemId),
   emptyOf: key => ({ itemId: key as SsbjNarrative['itemId'], text: EMPTY_SSBJ_DISCLOSABLE_TEXT }),
   orderOf: key => indexOrLast(SSBJ_NARRATIVE_ITEMS.findIndex(item => item.id === key)),
   fields: disclosableFields('開示する文章', '内部メモ（開示しない）', narrative => narrative.text),
@@ -371,8 +377,12 @@ const TIME_HORIZON_FIELDS: FieldSpec<SsbjTimeHorizonDefinitions>[] = [
 const JUDGEMENTS: Keyed<SsbjJudgement> = {
   group: '該当性・重要性の判断',
   keyOf: judgement => judgement.requirementId,
-  titleOf: judgement => findSsbjRequirement(judgement.requirementId)?.summary ?? judgement.requirementId,
-  idOf: judgement => judgement.requirementId,
+  titleOf: judgement => findSsbjRequirement(judgement.requirementId)?.summary ?? SSBJ_UNKNOWN_REQUIREMENT_LABEL,
+  // 一般基準と気候基準でほぼ同じ名前の要求があるため、項番号を添えて見分けられるようにする。
+  referenceOf: judgement => {
+    const requirement = findSsbjRequirement(judgement.requirementId);
+    return requirement ? formatRequirementReferences(requirement) : null;
+  },
   emptyOf: key => emptySsbjJudgement(key as SsbjJudgement['requirementId']),
   orderOf: key => indexOrLast(SSBJ_REQUIREMENTS.findIndex(requirement => requirement.id === key)),
   fields: [
@@ -433,8 +443,7 @@ const EXTERNAL_EMISSIONS: Keyed<SsbjExternalEmissionSnapshot> = {
 const EVIDENCE: Keyed<SsbjEvidence> = {
   group: '根拠文書',
   keyOf: item => item.id,
-  titleOf: item => findSsbjNarrativeItem(item.itemId)?.label ?? item.itemId,
-  idOf: item => item.itemId,
+  titleOf: item => ssbjItemLabel(item.itemId),
   fields: [
     { label: '開示用参照文', show: item => showField(item.disclosure), text: item => answeredText(item.disclosure) },
     { label: '資料名（内部記録）', show: item => orUnanswered(item.documentTitle) },
@@ -481,7 +490,7 @@ export const diffSsbjSnapshots = (before: SsbjReportSnapshotV1, after: SsbjRepor
 
   const reportFields = compareFields(REPORT_FIELDS, before.report, after.report);
   if (reportFields.length > 0) {
-    changes.push({ key: '基本情報', group: '基本情報', title: '基本情報', id: null, status: 'changed', fields: reportFields });
+    changes.push({ key: '基本情報', group: '基本情報', title: '基本情報', reference: null, status: 'changed', fields: reportFields });
   }
 
   const narratives = both('narratives');
@@ -494,7 +503,7 @@ export const diffSsbjSnapshots = (before: SsbjReportSnapshotV1, after: SsbjRepor
   if (horizons) {
     const fields = compareFields(TIME_HORIZON_FIELDS, horizons[0], horizons[1]);
     if (fields.length > 0) {
-      changes.push({ key: '時間軸の定義', group: '時間軸の定義', title: '時間軸の定義', id: null, status: 'changed', fields });
+      changes.push({ key: '時間軸の定義', group: '時間軸の定義', title: '時間軸の定義', reference: null, status: 'changed', fields });
     }
   }
 

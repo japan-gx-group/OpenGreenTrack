@@ -39,7 +39,22 @@ describe('SsbjPreviewDocument', () => {
     rendered = render(<SsbjPreviewDocument source={saved} showInternalNotes={false} />);
     expect(rendered.container.querySelector('[data-testid="ssbj-preview-source"]')?.textContent)
       .toContain(`保存版 第1版`);
-    expect(text()).toContain(fictionalVersion.id);
+  });
+
+  it('画面のプレビューには版 ID を出さず、印刷ビュー用（showVersionId）のときだけ出す', () => {
+    rendered = render(<SsbjPreviewDocument source={saved} showInternalNotes={false} />);
+    expect(text()).not.toContain(fictionalVersion.id);
+    expect(text()).not.toContain('版ID');
+    rendered.unmount();
+    rendered = render(<SsbjPreviewDocument source={saved} showInternalNotes={false} showVersionId />);
+    expect(rendered.container.querySelector('[data-testid="ssbj-preview-source"]')?.textContent)
+      .toContain(`版ID ${fictionalVersion.id}`);
+  });
+
+  it('画面に出す本文には、項目 ID・要求 ID を出さない（関連先・根拠・判断は名前と項番号で出す）', () => {
+    rendered = render(<SsbjPreviewDocument source={working()} showInternalNotes />);
+    expect(text()).toContain('戦略：一覧に無い項目');
+    expect(text()).not.toMatch(/REQ-|governance\.|strategy\.|risk_management\.|metrics_targets\./);
   });
 
   it('未入力・未確認を状態のラベルで出し、空欄や 0 にしない', () => {

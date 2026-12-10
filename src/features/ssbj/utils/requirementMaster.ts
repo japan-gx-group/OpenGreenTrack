@@ -690,3 +690,18 @@ export const ssbjRequirementsOfItem = (itemId: SsbjItemId): SsbjRequirement[] =>
 /** 表示用（例「気候基準 19(2)」）。 */
 export const formatParagraphReference = (reference: SsbjParagraphReference): string =>
   `${SSBJ_REFERENCE_STANDARD_DOCUMENTS[reference.standard].shortLabel} ${reference.paragraphs}`;
+
+/**
+ * 要求の項番号の表示（例「一般基準 9(1)」。複数あれば「・」でつなぐ）。
+ * 画面では要求 ID（`REQ-…`）を出さず、要求を見分けるときはこの項番号を使う（要求 ID は出力にだけ残す）。
+ */
+export const formatRequirementReferences = (requirement: SsbjRequirement): string =>
+  requirement.references.map(formatParagraphReference).join('・');
+
+/** マスターに無い項目・要求を画面に出すときの名前。画面には項目 ID・要求 ID を出さないため、ID の代わりにこう出す。 */
+export const SSBJ_UNKNOWN_ITEM_LABEL = '一覧に無い項目';
+export const SSBJ_UNKNOWN_REQUIREMENT_LABEL = '一覧に無い要求';
+
+/** 画面に出す項目の名前。マスターに無い項目（以前に識別子を手で入れたもの・ID の見直しで消えたもの）は「一覧に無い項目」。 */
+export const ssbjItemLabel = (itemId: SsbjItemId): string =>
+  findSsbjNarrativeItem(itemId)?.label ?? SSBJ_UNKNOWN_ITEM_LABEL;

@@ -121,6 +121,8 @@ describe('SsbjVersionCompare', () => {
     const items = rendered!.container.querySelectorAll('[data-testid="ssbj-version-change"]');
     expect(items).toHaveLength(1);
     expect(items[0].textContent).toContain('監督する機関・責任者');
+    // 項目名の横に項目 ID を添えない。
+    expect(items[0].textContent).not.toContain('governance.oversight_body');
     expect(items[0].querySelector('ins')?.textContent).toBe('年2回、');
     expect(text()).not.toContain('内部メモ（開示しない）');
     expect(text()).toContain('（見た 0 / 1）');

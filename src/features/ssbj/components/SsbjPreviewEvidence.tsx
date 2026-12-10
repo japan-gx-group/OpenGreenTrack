@@ -5,7 +5,7 @@
 import { formatDateTime } from '@/lib/datetime';
 import type { SsbjEvidence } from '../types';
 import { formatFieldValue, isAnswered } from '../utils/fieldValue';
-import { formatLinkTarget } from '../utils/riskOpportunity';
+import { formatLinkTargetWithLabel } from '../utils/riskOpportunity';
 
 const Row = ({ label, value, muted }: { label: string; value: string; muted: boolean }) => (
   <div className="flex flex-col gap-1 sm:flex-row sm:gap-4">
@@ -42,7 +42,7 @@ export const SsbjPreviewEvidence = ({
     <ul className="m-0 flex list-none flex-col gap-3 p-0">
       {items.map(item => (
         <li key={item.id} className="rounded-lg border border-border p-4">
-          <p className="m-0 mb-2 text-sm font-bold">{formatLinkTarget(item.itemId)}</p>
+          <p className="m-0 mb-2 text-sm font-bold">{formatLinkTargetWithLabel(item.itemId)}</p>
           <dl className="m-0 flex flex-col gap-2">
             <Row
               label="開示用参照文"

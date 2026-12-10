@@ -39,7 +39,7 @@ import {
   isSsbjOmissionStatementMissing,
   normalizeSsbjJudgementInput,
 } from '../utils/judgement';
-import { findSsbjRequirement, formatParagraphReference } from '../utils/requirementMaster';
+import { findSsbjRequirement, formatRequirementReferences } from '../utils/requirementMaster';
 
 interface SsbjJudgementDialogProps {
   open: boolean;
@@ -97,12 +97,9 @@ export const SsbjJudgementDialog = ({ open, onOpenChange, form, onSubmit, onSubm
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <form onSubmit={onSubmit} className="flex flex-col gap-4">
           <DialogHeader>
-            <DialogTitle>判断の編集（{form.requirementId}）</DialogTitle>
-            <DialogDescription>
-              {requirement
-                ? `${requirement.summary}（${requirement.references.map(formatParagraphReference).join('・')}）`
-                : '要求項目マスターに無い要求です'}
-            </DialogDescription>
+            {/* 要求 ID は画面に出さず、項番号で見分ける。 */}
+            <DialogTitle>{requirement ? `判断の編集（${formatRequirementReferences(requirement)}）` : '判断の編集'}</DialogTitle>
+            <DialogDescription>{requirement ? requirement.summary : '要求項目マスターに無い要求です'}</DialogDescription>
           </DialogHeader>
 
           <div className="grid gap-3 sm:grid-cols-2">

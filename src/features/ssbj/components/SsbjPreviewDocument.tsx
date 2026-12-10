@@ -2,6 +2,7 @@
 // 画面と印刷ビュー（PDF）で同じものを使う。どちらを表示しているか（作業中 / 保存版）を先頭に必ず出す。
 // プレビューが描けないセクションは黙って落とさず、名前を出して知らせる（出力漏れを見落とさないため）。
 // itemFocus は 2 画面エディタの右側だけが渡す（文章の項目と左の入力を結ぶ）。印刷ビュー・保存版の表示では渡さない。
+// 保存版の版 ID は、印刷ビュー（PDF）だけが showVersionId で出す（外に出す紙で、どの版かをたどるため）。画面には出さない。
 
 import { formatDateTime } from '@/lib/datetime';
 import type { SsbjPreviewSource } from '../services/previewService';
@@ -39,19 +40,22 @@ const Section = ({ title, children }: { title: string; children: React.ReactNode
   </section>
 );
 
-const sourceDescription = (source: SsbjPreviewSource): string =>
+const sourceDescription = (source: SsbjPreviewSource, showVersionId: boolean): string =>
   source.kind === 'working'
     ? `作業中の内容（保存版になっていない変更を含みます。作業中の版数 ${source.draftRevision}）`
-    : `保存版 第${source.versionNumber}版（${formatDateTime(source.createdAt)} 保存。版ID ${source.versionId}）`;
+    : `保存版 第${source.versionNumber}版（${formatDateTime(source.createdAt)} 保存${showVersionId ? `。版ID ${source.versionId}` : ''}）`;
 
 export const SsbjPreviewDocument = ({
   source,
   showInternalNotes,
   itemFocus,
+  showVersionId = false,
 }: {
   source: SsbjPreviewSource;
   showInternalNotes: boolean;
   itemFocus?: SsbjPreviewItemFocus;
+  /** 保存版の版 ID を先頭に出すか。印刷ビューだけが true にする。 */
+  showVersionId?: boolean;
 }) => {
   const { report, sections } = source.snapshot;
   const unsupported = unsupportedPreviewSections(source.snapshot);
@@ -68,7 +72,7 @@ export const SsbjPreviewDocument = ({
             ? 'm-0 rounded-md bg-warning-soft px-3 py-2 text-sm font-semibold text-warning'
             : 'm-0 rounded-md bg-primary-light px-3 py-2 text-sm font-semibold text-primary'}
         >
-          {sourceDescription(source)}
+          {sourceDescription(source, showVersionId)}
         </p>
       </header>
 

@@ -155,7 +155,9 @@ describe('SsbjRisksOpportunities', () => {
     expect(answered).toContain('中期');
     expect(answered).toContain('炭素価格が導入された場合');
     expect(answered).toContain('影響額の試算は経営企画部で実施中');
-    expect(answered).toContain('戦略、戦略：strategy.climate_resilience');
+    // 関連先は名前で出し、マスターに無い以前の関連先も項目 ID を出さない。
+    expect(answered).toContain('戦略、戦略：一覧に無い項目');
+    expect(itemCards().map(card => card.textContent).join('')).not.toMatch(/governance\.|strategy\.|risk_management\.|metrics_targets\./);
     expect(unconfirmed).toContain('未確認');
     expect(unanswered).toContain('未入力');
     expect(unanswered).toContain('関連付けなし');
@@ -240,7 +242,8 @@ describe('SsbjRisksOpportunities', () => {
     await renderScreen();
 
     click(findButton('編集', itemCards()[0]));
-    expect(dialog().textContent).toContain('戦略：strategy.climate_resilience（要求項目マスターに無い項目）');
+    expect(dialog().textContent).toContain('戦略：一覧に無い項目');
+    expect(dialog().textContent).not.toContain('strategy.climate_resilience');
     click(findButton('変更を保存', dialog()));
     await flushPromises();
     expect(vi.mocked(updateSsbjRiskOpportunity).mock.calls[0][1].linkTargets).toEqual(first.linkTargets);

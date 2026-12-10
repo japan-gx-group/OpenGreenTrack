@@ -2,6 +2,7 @@
 
 // 外部算定値の登録・編集のダイアログ（入力欄だけ。状態と保存は useSsbjExternalEmissionForm が持つ）。
 // 出典（算定した者・方法・根拠文書）と確認者は必須。根拠文書は、このレポートの「根拠文書・主管部署」から選ぶ。
+// 根拠文書の選択肢は資料名と項目の名前で出す（項目 ID は画面に出さない）。
 
 import type { FormEvent } from 'react';
 import { SCOPE3_CATEGORY_NAMES } from '@/features/scope-analysis/services/scopeAnalysisService';
@@ -16,6 +17,7 @@ import { Textarea } from '@/components/ui/textarea';
 import type { SsbjExternalEmissionFormController } from '../hooks/useSsbjExternalEmissionForm';
 import type { SsbjMember } from '../services/memberService';
 import { SSBJ_GHG_GASES, SSBJ_SCOPE2_BASES, SSBJ_SCOPE2_BASIS_LABELS, type SsbjEvidence, type SsbjScope2Basis } from '../types';
+import { ssbjItemLabel } from '../utils/requirementMaster';
 
 const CATEGORY_IDS = Array.from({ length: 15 }, (_, index) => index + 1);
 
@@ -124,7 +126,7 @@ export const SsbjExternalEmissionDialog = ({ form, evidence, members, onSubmit }
             <select id="external-evidence" className="gt-field gt-field-select" value={values.evidenceId} disabled={isSaving}
               onChange={event => form.setField('evidenceId', event.target.value)}>
               <option value="">選んでください</option>
-              {evidence.map(item => <option key={item.id} value={item.id}>{item.documentTitle}（{item.itemId}）</option>)}
+              {evidence.map(item => <option key={item.id} value={item.id}>{item.documentTitle}（{ssbjItemLabel(item.itemId)}）</option>)}
             </select>
           </div>
 

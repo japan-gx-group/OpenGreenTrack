@@ -178,7 +178,8 @@ test('4. OGT の値をレポートに採用する', async () => {
 
 test('5. 該当性・重要性・記載しない理由を記録する', async () => {
   await page.goto(reportPath('/judgements'));
-  const row = page.getByTestId('ssbj-judgement-row').filter({ hasText: 'REQ-CLM-020' });
+  // 画面には要求 ID を出さないため、行は data-requirement-id で探し、選択欄は項番号の名前で探す。
+  const row = page.locator('[data-testid="ssbj-judgement-row"][data-requirement-id="REQ-CLM-020"]');
   // 一覧では該当性・重要性だけを選べる。記載しない理由・説明・根拠は「詳細」のダイアログで記録する。
   await row.getByRole('button', { name: '詳細', exact: true }).click();
   const dialog = page.getByRole('dialog');
@@ -194,11 +195,11 @@ test('5. 該当性・重要性・記載しない理由を記録する', async ()
 
   // 一覧の選択はその場で保存する。同じ行で続けて選ぶと、1 回目は行を作り、2 回目は読込時の更新日時を条件に更新する。
   // 選択欄は保存が終わってから選んだ値になる。
-  const quick = page.getByTestId('ssbj-judgement-row').filter({ hasText: 'REQ-CLM-028' });
-  await quick.getByLabel('REQ-CLM-028 の該当性').selectOption('applicable');
-  await expect(quick.getByLabel('REQ-CLM-028 の該当性')).toHaveValue('applicable');
-  await quick.getByLabel('REQ-CLM-028 の重要性').selectOption('material');
-  await expect(quick.getByLabel('REQ-CLM-028 の重要性')).toHaveValue('material');
+  const quick = page.locator('[data-testid="ssbj-judgement-row"][data-requirement-id="REQ-CLM-028"]');
+  await quick.getByLabel('気候基準 87〜91 の該当性').selectOption('applicable');
+  await expect(quick.getByLabel('気候基準 87〜91 の該当性')).toHaveValue('applicable');
+  await quick.getByLabel('気候基準 87〜91 の重要性').selectOption('material');
+  await expect(quick.getByLabel('気候基準 87〜91 の重要性')).toHaveValue('material');
   await expect(quick.getByRole('alert')).toHaveCount(0);
   await expect(quick).toContainText('根拠が未入力');
 });
@@ -210,7 +211,9 @@ test('6. 根拠文書・主管部署を登録する', async () => {
   // この画面の選択欄は Radix のセレクト（選択肢はダイアログの外に出る）。
   await dialog.locator('#evidence-section').click();
   await page.getByRole('option', { name: 'ガバナンス', exact: true }).click();
-  await dialog.locator('#evidence-slug').fill('oversight_body');
+  // 項目は名前で選ぶ（項目 ID はアプリが決める。識別子の欄は無い）。
+  await dialog.locator('#evidence-item').click();
+  await page.getByRole('option', { name: '監督する機関・責任者', exact: true }).click();
   await dialog.locator('#evidence-title').fill(INPUT.evidenceTitle);
   await dialog.locator('#evidence-department').fill('総務部（E2E）');
   await dialog.locator('#evidence-state').click();
@@ -228,12 +231,12 @@ test('7. 画面を開き直しても、入力した内容がそのまま再表�
   await expect(risk).toContainText(INPUT.riskNote);
 
   await page.goto(reportPath('/judgements'));
-  const judgement = page.getByTestId('ssbj-judgement-row').filter({ hasText: 'REQ-CLM-020' });
+  const judgement = page.locator('[data-testid="ssbj-judgement-row"][data-requirement-id="REQ-CLM-020"]');
   await expect(judgement).toContainText('経過措置を適用');
   await expect(judgement).toContainText(INPUT.judgement);
-  const quick = page.getByTestId('ssbj-judgement-row').filter({ hasText: 'REQ-CLM-028' });
-  await expect(quick.getByLabel('REQ-CLM-028 の該当性')).toHaveValue('applicable');
-  await expect(quick.getByLabel('REQ-CLM-028 の重要性')).toHaveValue('material');
+  const quick = page.locator('[data-testid="ssbj-judgement-row"][data-requirement-id="REQ-CLM-028"]');
+  await expect(quick.getByLabel('気候基準 87〜91 の該当性')).toHaveValue('applicable');
+  await expect(quick.getByLabel('気候基準 87〜91 の重要性')).toHaveValue('material');
 
   await page.goto(reportPath('/evidence'));
   await expect(page.getByText(INPUT.evidenceTitle)).toBeVisible();
@@ -301,6 +304,8 @@ test('10. プレビュー（作業中・保存版）に入力が出て、内部�
   // URL に internal=1 を付けて直接開いても、保存版の印刷に内部記録は出ない。
   const print = await openPrintView(version1!.id, '&internal=1');
   await expect(print.getByTestId('ssbj-preview-source')).toContainText('保存版 第1版');
+  // 印刷・PDF には、どの版かをたどれるよう版 ID を残す（画面のプレビューには出さない）。
+  await expect(print.getByTestId('ssbj-preview-source')).toContainText(`版ID ${version1!.id}`);
   for (const text of DISCLOSED) await expect(print.locator('body')).toContainText(text);
   for (const text of INTERNAL) await expect(print.locator('body')).not.toContainText(text);
   await expect(print.locator('body')).not.toContainText('開示しない');

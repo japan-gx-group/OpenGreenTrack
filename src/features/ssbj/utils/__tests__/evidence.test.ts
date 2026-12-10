@@ -16,6 +16,9 @@ describe('根拠文書の入力', () => {
     expect(input.documentTitle).toBe('取締役会議事録');
     expect(input.ownerDepartment).toBeNull();
     expect(validateSsbjEvidenceInput(normalizeSsbjEvidenceInput({ ...EMPTY_SSBJ_EVIDENCE_FORM, itemId: 'governance', documentTitle: '資料' }))).not.toEqual([]);
+    // 章だけ選んで項目をまだ選んでいない（新規の初期値）ときは、項目を選ぶよう求める（項目 ID の言葉は出さない）。
+    expect(validateSsbjEvidenceInput(normalizeSsbjEvidenceInput({ ...EMPTY_SSBJ_EVIDENCE_FORM, documentTitle: '資料' })))
+      .toEqual(['項目を選んでください']);
     expect(validateSsbjEvidenceInput({ ...input, documentTitle: '' })).not.toEqual([]);
   });
 

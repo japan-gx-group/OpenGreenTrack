@@ -48,7 +48,7 @@ import {
 import { ssbjScrollBehavior } from '../utils/editorScroll';
 import { useSsbjMyRole } from '../hooks/useSsbjMyRole';
 import { isSsbjReadOnly } from '../utils/reportStatus';
-import { SSBJ_REQUIREMENTS, findSsbjNarrativeItem } from '../utils/requirementMaster';
+import { SSBJ_REQUIREMENTS, formatRequirementReferences, ssbjItemLabel } from '../utils/requirementMaster';
 import { SSBJ_STICKY_SCROLL_MARGIN } from '../utils/stickyTop';
 import { SsbjEditorLayout } from './SsbjEditorLayout.client';
 import { SsbjLockedNotice } from './SsbjLockedNotice';
@@ -80,7 +80,8 @@ const OtherRequirements = ({ reportId, requirements }: { reportId: string; requi
           const target = OTHER_TARGETS[kind];
           return (
             <li key={requirement.id}>
-              {requirement.id} {requirement.summary} →{' '}
+              {/* 要求 ID は画面に出さず、項番号を添える。 */}
+              {requirement.summary}（{formatRequirementReferences(requirement)}） →{' '}
               {target.path === null ? target.label : (
                 <Link
                   href={`/ssbj/${encodeURIComponent(reportId)}${target.path ? `/${target.path}` : ''}`}
@@ -107,7 +108,7 @@ export const SsbjNarratives = ({ reportId }: { reportId: string }) => {
   // 編集中（未保存）の文章。プレビューにだけ反映する。
   const { drafts, handleDraftChange, dirtyItemIds, handleDirtyChange } = useSsbjNarrativeDrafts();
   const leaveGuard = useUnsavedChangesGuard(dirtyItemIds.length > 0);
-  const dirtyLabels = dirtyItemIds.map(itemId => findSsbjNarrativeItem(itemId)?.label ?? itemId);
+  const dirtyLabels = dirtyItemIds.map(ssbjItemLabel);
   const itemFocus = useSsbjEditorItemFocus<SsbjItemId>();
 
   const save = async (itemId: SsbjItemId, text: SsbjDisclosableText, templateInput: SsbjNarrativeTemplateInput | null) => {
@@ -125,7 +126,7 @@ export const SsbjNarratives = ({ reportId }: { reportId: string }) => {
   const closeCard = useCallback((itemId: SsbjItemId) => cardHandles.current.get(itemId)?.closeEdit(), []);
   const editing = useSsbjNarrativeEditing(dirtyItemIds, closeCard);
   const confirmingLabel = editing.confirmingItemId
-    ? findSsbjNarrativeItem(editing.confirmingItemId)?.label ?? editing.confirmingItemId
+    ? ssbjItemLabel(editing.confirmingItemId)
     : null;
   // 目次と一覧に使う、章ごとの項目（保存済みの内容）。「済みでない項目だけ表示」では一覧だけを絞り、目次は全項目を出す。
   const [onlyRemaining, setOnlyRemaining] = useState(false);

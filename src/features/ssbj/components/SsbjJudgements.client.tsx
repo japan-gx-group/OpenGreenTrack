@@ -12,6 +12,7 @@
 // 一覧の保存を通し、保存できなかった要求は理由を出して選んだままにする。件数・絞り込み・まとめての帯は、表をスクロールしても上に残す
 // （スマホの幅では残さない。左上のメニューのボタンと重なり、画面の高さを取りすぎるため）。
 // 該当性・重要性の選択欄は、値（「重要性あり」など）が切れずに読める幅にする。
+// 要求 ID（`REQ-…`）は画面にも読み上げにも出さない。要求は名前と項番号（「一般基準 9(1)」など）で見分ける（要求 ID は出力にだけ残す）。
 
 import { useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -62,7 +63,11 @@ import {
   type SsbjJudgementQuickChange,
   type SsbjJudgementStatus,
 } from '../utils/judgement';
-import { findSsbjRequirement, formatParagraphReference } from '../utils/requirementMaster';
+import {
+  SSBJ_UNKNOWN_REQUIREMENT_LABEL,
+  findSsbjRequirement,
+  formatRequirementReferences,
+} from '../utils/requirementMaster';
 import { useSsbjMyRole } from '../hooks/useSsbjMyRole';
 import { isSsbjReadOnly } from '../utils/reportStatus';
 import { SsbjEditConflictError } from '../utils/writeError';
@@ -119,7 +124,8 @@ const JudgementRow = ({ entry, risks, onQuickChange, onEdit, selection }: Judgem
   const status = ssbjJudgementStatus(judgement);
   const reasons = ssbjJudgementReviewReasons(judgement);
   const canQuickEdit = requirement !== null && onQuickChange !== undefined;
-  const label = `${judgement.requirementId}`;
+  // 選択欄・チェックの読み上げに使う名前。要求 ID ではなく項番号にする。
+  const label = requirement ? formatRequirementReferences(requirement) : SSBJ_UNKNOWN_REQUIREMENT_LABEL;
   const shownError = error && (error.forJudgement === null || error.forJudgement === judgement) ? error.message : '';
   const errorId = `ssbj-judgement-error-${judgement.requirementId}`;
 
@@ -154,10 +160,7 @@ const JudgementRow = ({ entry, risks, onQuickChange, onEdit, selection }: Judgem
         </TableCell>
       )}
       <TableCell className="min-w-64 whitespace-normal">
-        <span className="block text-xs text-text-muted">
-          {judgement.requirementId}
-          {requirement && `（${requirement.references.map(formatParagraphReference).join('・')}）`}
-        </span>
+        {requirement && <span className="block text-xs text-text-muted">{formatRequirementReferences(requirement)}</span>}
         {requirement ? requirement.summary : <Badge variant="warning">要求項目マスターに無い要求</Badge>}
         {risks.length > 0 && (
           <span data-testid="ssbj-judgement-related-risks" className="mt-1 block text-xs text-text-muted">
@@ -518,7 +521,7 @@ export const SsbjJudgements = ({ reportId }: { reportId: string }) => {
               open={leaveGuard.isConfirming}
               kindLabel="判断"
               itemLabels={editingEntry
-                ? [findSsbjRequirement(editingEntry.judgement.requirementId)?.summary ?? editingEntry.judgement.requirementId]
+                ? [findSsbjRequirement(editingEntry.judgement.requirementId)?.summary ?? SSBJ_UNKNOWN_REQUIREMENT_LABEL]
                 : []}
               onStay={leaveGuard.cancelLeave}
               onLeave={() => { setDialogOpen(false); leaveGuard.confirmLeave(); }}

@@ -8,6 +8,7 @@ import {
 } from '../../__fixtures__/fictionalReport';
 import type { SsbjReportSnapshotV1, SsbjSnapshotSections } from '../../types';
 import { toSsbjDisclosedSnapshot } from '../disclosedSnapshot';
+import { findSsbjRequirement } from '../requirementMaster';
 import {
   defaultSsbjCompareVersions,
   diffSsbjSnapshots,
@@ -130,7 +131,7 @@ describe('diffSsbjSnapshots', () => {
     expect(diffSsbjSnapshots(fictionalSnapshot, fictionalSnapshot)).toEqual({ changes: [], uncompared: [] });
   });
 
-  it('文章は項目の名前（要求項目マスター）と項目 ID を添え、文字の差分を出す', () => {
+  it('文章は項目の名前（要求項目マスター）で出し（項目 ID は添えない）、文字の差分を出す', () => {
     const after = withSections({
       narratives: fictionalNarratives.map(narrative => narrative.itemId === 'governance.oversight_body'
         ? { ...narrative, text: { ...narrative.text, disclosure: { state: 'answered', value: '当社では、取締役会が年2回、気候関連のリスク及び機会を監督している。' } } }
@@ -138,7 +139,7 @@ describe('diffSsbjSnapshots', () => {
     });
     const { changes } = diffSsbjSnapshots(fictionalSnapshot, after);
     expect(changes).toHaveLength(1);
-    expect(changes[0]).toMatchObject({ group: 'ガバナンス・戦略等の文章', title: '監督する機関・責任者', id: 'governance.oversight_body', status: 'changed' });
+    expect(changes[0]).toMatchObject({ group: 'ガバナンス・戦略等の文章', title: '監督する機関・責任者', reference: null, status: 'changed' });
     expect(changes[0].fields).toEqual([{
       kind: 'text',
       label: '開示する文章',
@@ -160,23 +161,41 @@ describe('diffSsbjSnapshots', () => {
       ],
     });
     const { changes } = diffSsbjSnapshots(fictionalSnapshot, after);
-    expect(changes.map(change => change.id)).toEqual(['governance.oversight_information', 'strategy.business_model_impact']);
+    expect(changes.map(change => change.title)).toEqual(['監督のための情報の入手方法と頻度', 'ビジネス・モデルとバリュー・チェーンへの影響']);
     expect(changes[0].fields).toEqual([{ kind: 'value', label: '開示する文章', before: '未入力', after: '年2回報告する。' }]);
     expect(changes[1].fields).toEqual([{ kind: 'value', label: '開示する文章', before: '未確認', after: '物流費が上がる。' }]);
   });
 
-  it('判断は要求の要約と要求 ID を添え、該当性などを「前 → 後」で出す。行が無い要求は未確認と比べる', () => {
+  it('判断は要求の要約と項番号を添え（要求 ID は添えない）、該当性などを「前 → 後」で出す。行が無い要求は未確認と比べる', () => {
     const changed = { ...fictionalJudgements[0], applicability: 'not_applicable' as const };
     const after = withSections({
       judgements: [changed, ...fictionalJudgements.slice(1), { ...fictionalJudgements[0], requirementId: 'REQ-CLM-001', applicability: 'applicable' as const }],
     });
     const { changes } = diffSsbjSnapshots(fictionalSnapshot, after);
-    const byId = new Map(changes.map(change => [change.id, change]));
-    expect(byId.get(fictionalJudgements[0].requirementId)?.fields).toContainEqual({
+    const byId = new Map(changes.map(change => [change.key, change]));
+    expect(byId.get(`該当性・重要性の判断:${fictionalJudgements[0].requirementId}`)?.fields).toContainEqual({
       kind: 'value', label: '該当性', before: '該当', after: '非該当',
     });
-    expect(byId.get('REQ-CLM-001')).toMatchObject({ group: '該当性・重要性の判断', status: 'changed' });
-    expect(byId.get('REQ-CLM-001')?.fields).toContainEqual({ kind: 'value', label: '該当性', before: '未確認', after: '該当' });
+    expect(byId.get('該当性・重要性の判断:REQ-CLM-001')).toMatchObject({
+      group: '該当性・重要性の判断', title: findSsbjRequirement('REQ-CLM-001')!.summary, reference: '気候基準 10(1)', status: 'changed',
+    });
+    expect(byId.get('該当性・重要性の判断:REQ-CLM-001')?.fields).toContainEqual({ kind: 'value', label: '該当性', before: '未確認', after: '該当' });
+  });
+
+  it('マスターに無い項目・要求・関連先も、画面に出す文字には項目 ID・要求 ID を出さない', () => {
+    const [risk, ...risks] = fictionalRisksOpportunities;
+    const after = withSections({
+      narratives: [...fictionalNarratives, {
+        itemId: 'governance.removed_item', text: { disclosure: { state: 'answered', value: '消えた項目の文章。' }, internalNote: null },
+      }],
+      judgements: [...fictionalJudgements, { ...fictionalJudgements[0], requirementId: 'REQ-GEN-999' }],
+      risks_opportunities: [{ ...risk, linkTargets: ['strategy.removed_item'] }, ...risks],
+    });
+    const { changes } = diffSsbjSnapshots(fictionalSnapshot, after);
+    expect(changes.map(change => change.title)).toEqual(expect.arrayContaining(['一覧に無い項目', '一覧に無い要求']));
+    const shown = JSON.stringify(changes.map(change => [change.group, change.title, change.reference, change.fields]));
+    expect(shown).toContain('戦略：一覧に無い項目');
+    expect(shown).not.toMatch(/governance\.|strategy\.|risk_management\.|metrics_targets\.|REQ-/);
   });
 
   it('リスク・機会は ID で対応を取り、増えた・消えた項目を出す', () => {

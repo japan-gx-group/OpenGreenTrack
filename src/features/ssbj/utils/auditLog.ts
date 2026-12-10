@@ -9,7 +9,13 @@ import {
 } from '../types';
 import { isSsbjItemId, isSsbjRequirementId } from './ids';
 import { findSsbjIndustryCandidate } from './industryCandidates';
-import { findSsbjNarrativeItem, findSsbjRequirement } from './requirementMaster';
+import {
+  SSBJ_UNKNOWN_ITEM_LABEL,
+  SSBJ_UNKNOWN_REQUIREMENT_LABEL,
+  findSsbjNarrativeItem,
+  findSsbjRequirement,
+  formatRequirementReferences,
+} from './requirementMaster';
 
 export const SSBJ_AUDIT_ACTION_LABELS: Record<SsbjAuditAction, string> = {
   create: '作成',
@@ -75,22 +81,29 @@ const COLUMN_LABELS: Record<string, string> = {
 const text = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
 const num = (value: unknown): number | null => (typeof value === 'number' ? value : null);
 
-/** 対象の名前（例: 「ガバナンス・戦略等の文章: 監督する機関・責任者」）。 */
-export const ssbjAuditTargetLabel = (log: SsbjAuditLog): string => {
+/**
+ * 対象の名前（例: 「ガバナンス・戦略等の文章: 監督する機関・責任者」）。
+ * 出力（CSV・Excel・証跡一式）では、判断は要求 ID と要約、マスターに無い項目・候補は ID のままで出す（対象 ID の列もある）。
+ * 画面（hideIds）では項目 ID・要求 ID・候補 ID を出さず、判断は要約と項番号、マスターに無いものは「一覧に無い項目」などで出す。
+ */
+export const ssbjAuditTargetLabel = (log: SsbjAuditLog, { hideIds = false }: { hideIds?: boolean } = {}): string => {
   const kind = TARGET_TYPE_LABELS[log.targetType] ?? log.targetType;
   const label = text(log.details.label);
   switch (log.targetType) {
     case 'narrative': {
       const item = isSsbjItemId(log.targetId) ? findSsbjNarrativeItem(log.targetId) : undefined;
-      return `${kind}: ${item?.label ?? log.targetId ?? ''}`;
+      return `${kind}: ${item?.label ?? (hideIds ? SSBJ_UNKNOWN_ITEM_LABEL : log.targetId ?? '')}`;
     }
     case 'judgement': {
       const requirement = isSsbjRequirementId(log.targetId) ? findSsbjRequirement(log.targetId) : undefined;
+      if (hideIds) {
+        return `${kind}: ${requirement ? `${requirement.summary}（${formatRequirementReferences(requirement)}）` : SSBJ_UNKNOWN_REQUIREMENT_LABEL}`;
+      }
       return `${kind}: ${log.targetId ?? ''}${requirement ? `（${requirement.summary}）` : ''}`;
     }
     case 'risk_candidate': {
       const candidate = log.targetId ? findSsbjIndustryCandidate(log.targetId) : undefined;
-      return `${kind}: ${candidate?.title ?? log.targetId ?? ''}`;
+      return `${kind}: ${candidate?.title ?? (hideIds ? '一覧に無い候補' : log.targetId ?? '')}`;
     }
     case 'evidence':
     case 'risk_opportunity':

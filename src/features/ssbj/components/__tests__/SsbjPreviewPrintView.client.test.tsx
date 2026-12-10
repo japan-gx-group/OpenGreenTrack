@@ -54,6 +54,8 @@ describe('SsbjPreviewPrintView', () => {
     expect(getSsbjVersionPreview).toHaveBeenCalledWith(fictionalVersion.reportId, fictionalVersion.id);
     expect(getSsbjWorkingPreview).not.toHaveBeenCalled();
     expect(rendered.container.textContent).toContain('保存版 第1版');
+    // 印刷・PDF は外に出す紙なので、どの版かをたどれるよう版 ID を残す（画面のプレビューには出さない）。
+    expect(rendered.container.textContent).toContain(`版ID ${fictionalVersion.id}`);
     expect(rendered.container.textContent).not.toContain('内部メモ（開示しない）');
     await act(async () => { vi.advanceTimersByTime(400); });
     await settle();

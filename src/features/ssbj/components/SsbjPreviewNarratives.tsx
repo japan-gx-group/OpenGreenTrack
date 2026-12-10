@@ -8,7 +8,7 @@
 import type { SsbjItemId, SsbjNarrative, SsbjSectionId } from '../types';
 import { formatFieldValue, isAnswered } from '../utils/fieldValue';
 import { ssbjNarrativeEntriesOfSection } from '../utils/narrative';
-import { formatParagraphReference, ssbjRequirementsOfItem } from '../utils/requirementMaster';
+import { formatParagraphReference, ssbjItemLabel, ssbjRequirementsOfItem } from '../utils/requirementMaster';
 import { SsbjPreviewNarrativeItem } from './SsbjPreviewNarrativeItem.client';
 
 /** 2 画面エディタの左の入力と、右のプレビューの項目を結ぶもの。 */
@@ -41,7 +41,7 @@ export const SsbjPreviewNarratives = ({
       {ssbjNarrativeEntriesOfSection(sectionId, narratives).map(entry => {
         const references = ssbjRequirementsOfItem(entry.itemId)
           .flatMap(requirement => requirement.references.slice(0, 1).map(formatParagraphReference));
-        const label = entry.item?.label ?? entry.itemId;
+        const label = ssbjItemLabel(entry.itemId);
         const body = (
           <>
             <p className={isAnswered(entry.text.disclosure) ? 'm-0 text-sm whitespace-pre-wrap' : 'm-0 text-sm text-text-muted'}>
