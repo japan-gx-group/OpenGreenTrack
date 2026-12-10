@@ -32,7 +32,6 @@ import {
   type SsbjMemberRole,
 } from '../types';
 import { effectiveSsbjRole, ssbjMemberRoleLogText } from '../utils/memberRole';
-import { SsbjTrialNotice } from './SsbjTrialNotice';
 
 const ROLE_ORDER: SsbjEffectiveRole[] = ['admin', 'editor', 'approver', 'viewer'];
 
@@ -82,7 +81,6 @@ export const SsbjMemberRoles = () => {
         <Link href="/ssbj" className="inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline">
           <ArrowLeft size={16} /> SSBJレポートの一覧へ戻る
         </Link>
-        <SsbjTrialNotice />
         {errorMessage && <div role="alert" className="rounded-md bg-danger-light px-4 py-3 text-sm text-danger">{errorMessage}</div>}
 
         <Card>

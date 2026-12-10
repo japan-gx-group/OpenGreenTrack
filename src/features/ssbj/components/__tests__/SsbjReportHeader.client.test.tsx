@@ -193,6 +193,9 @@ describe('SsbjReportHeader（画面のタブ）', () => {
       .toEqual([`/ssbj/${REPORT_ID}/judgements`]);
     // 作業中の内容は 1 回だけ読む。
     expect(getSsbjWorkingPreview).toHaveBeenCalledTimes(1);
+    // タブの行の右端に「機能を調べる」を出す（タブの並びの後ろ）。
+    const search = container.querySelector('[data-testid="ssbj-report-tabs"] li:last-child [data-testid="ssbj-feature-search-button"]');
+    expect(search?.getAttribute('aria-label')).toBe('機能を調べる');
   });
 
   it('閲覧者には、閲覧できる画面（概要・プレビュー・保存履歴）のタブだけを、数を付けずに出す', async () => {
@@ -200,6 +203,7 @@ describe('SsbjReportHeader（画面のタブ）', () => {
     const container = await renderHeader('preview');
 
     expect(tabs(container).map(a => a.textContent)).toEqual(['概要', 'プレビュー', '保存履歴']);
+    expect(container.querySelector('[data-testid="ssbj-feature-search-button"]')).not.toBeNull();
     expect(getSsbjWorkingPreview).not.toHaveBeenCalled();
     expect(tabs(container)[1].getAttribute('aria-current')).toBe('page');
   });

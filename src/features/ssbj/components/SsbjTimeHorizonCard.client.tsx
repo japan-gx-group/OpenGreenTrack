@@ -52,7 +52,7 @@ export const SsbjTimeHorizonCard = ({
   const id = useId();
 
   return (
-    <Card>
+    <Card id="ssbj-time-horizons">
       <div className="mb-2 flex items-center justify-between gap-2">
         <h2 className="m-0 text-base font-bold">時間軸の定義</h2>
         {!isEditing && !readOnly && (

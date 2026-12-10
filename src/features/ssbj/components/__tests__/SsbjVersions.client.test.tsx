@@ -451,3 +451,44 @@ describe('SsbjVersions（閲覧者）', () => {
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('画面を開き直してください');
   });
 });
+
+describe('SsbjVersions（タブの説明と試行版の注記）', () => {
+  it('画面の頭に「このタブで記入すること」の説明を出し、試行版の注記は出さない', async () => {
+    await renderScreen();
+    const intro = document.querySelector('[data-testid="ssbj-tab-intro"]');
+    expect(intro?.textContent).toContain('このタブで記入すること');
+    expect(intro?.textContent).toContain('終わったら');
+    expect(document.body.textContent).not.toContain('SSBJレポートは社内確認用の試行版です');
+  });
+});
+
+describe('SsbjVersions（保存版の作成）', () => {
+  it('概要と同じ「保存版を作成」をここにも出し、作ったら版の一覧を読み直して知らせる', async () => {
+    vi.mocked(saveSsbjReportVersion).mockResolvedValue({ id: 'version-2', versionNumber: 2 });
+    const { container } = await renderScreen();
+    const card = container.querySelector<HTMLElement>('#ssbj-version-save');
+    expect(card?.textContent).toContain('保存版の作成');
+    vi.mocked(listSsbjVersions).mockClear();
+
+    await act(async () => { click(buttonWith(card!, '保存版を作成')); await Promise.resolve(); });
+    await act(async () => { await Promise.resolve(); });
+    // 元の版を付けずに、今の作業中の内容（版数 3）を保存する（概要と同じ呼び方）。
+    expect(saveSsbjReportVersion).toHaveBeenCalledWith(fictionalVersion.reportId, 3);
+    expect(listSsbjVersions).toHaveBeenCalledWith(fictionalVersion.reportId);
+    expect(container.querySelector('[role="status"]')?.textContent).toBe('版 2 として保存しました');
+  });
+
+  it('作れなかったら理由を出す', async () => {
+    vi.mocked(saveSsbjReportVersion).mockRejectedValue(new Error('他の画面で内容が変わりました。画面を開き直してください'));
+    const { container } = await renderScreen();
+    await act(async () => { click(buttonWith(container.querySelector('#ssbj-version-save')!, '保存版を作成')); await Promise.resolve(); });
+    expect(container.querySelector('#ssbj-version-save [role="alert"]')?.textContent).toContain('他の画面で内容が変わりました');
+  });
+
+  it('入力担当か管理者でなければ、保存版の作成を出さない', async () => {
+    vi.mocked(getMySsbjRole).mockResolvedValueOnce('approver');
+    const { container } = await renderScreen();
+    expect(container.querySelector('#ssbj-version-save')).toBeNull();
+    expect(container.textContent).toContain('固定版');
+  });
+});

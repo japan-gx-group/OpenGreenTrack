@@ -32,6 +32,7 @@ import { SsbjReportContentsNav } from './SsbjReportContentsNav';
 import { SsbjReportFormFields } from './SsbjReportFormFields.client';
 import { SsbjReportStatusCard } from './SsbjReportStatusCard.client';
 import { SsbjReviewChecklist } from './SsbjReviewChecklist';
+import { SsbjTabIntro } from './SsbjTabIntro';
 import { SsbjTrialNotice } from './SsbjTrialNotice';
 import { SsbjVersionSaveCard } from './SsbjVersionSaveCard';
 
@@ -120,6 +121,7 @@ export const SsbjReportDetail = ({ reportId }: { reportId: string }) => {
         </Link>
 
         <SsbjTrialNotice />
+        <SsbjTabIntro path="" />
 
         {errorMessage && (
           <div role="alert" className="rounded-md bg-danger-light px-4 py-3 text-sm text-danger">
@@ -145,7 +147,7 @@ export const SsbjReportDetail = ({ reportId }: { reportId: string }) => {
         ) : report ? (
           <>
             <SsbjLockedNotice report={report} />
-            <Card>
+            <Card id="ssbj-basic-info">
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="m-0 text-base font-bold">基本情報</h2>
                 {!isEditing && !isSsbjReadOnly(report.review, myRole.role) && (

@@ -3,6 +3,7 @@
 // レポートの中の画面（詳細・各入力画面・プレビュー・保存履歴・操作履歴）の上に共通で出す部品。レイアウト
 // （app/(app)/ssbj/[reportId]/layout.tsx）が画面本体の前に描く（画面本体には手を入れない）。値は SsbjReportOverviewProvider が読んだものを使う。
 // - 画面を移るタブ（入力の画面には進み具合の数）。閲覧者には閲覧できる画面のタブだけを、数を付けずに出す
+// - タブの行の右端に「機能を調べる」（SsbjFeatureSearch。閲覧者には閲覧者が見られる画面の機能だけ）
 // - 差し戻されて作成中に戻っているときは、最新の差戻しの理由・誰が・いつを帯で出す（閲覧者には出さない）
 // 印刷ビューには何も出さない。
 // タブは md 以上で、上のバー（AppTopBar。これも固定）のすぐ下に固定する（スマホの幅では流す）。差戻しの帯は固定しない（画面の高さを取りすぎるため）。
@@ -12,6 +13,7 @@
 import { useRef } from 'react';
 import { useSsbjReportOverview } from '../hooks/useSsbjReportOverview';
 import { useSsbjStickyTop } from '../hooks/useSsbjStickyTop';
+import { SsbjFeatureSearch } from './SsbjFeatureSearch.client';
 import { SsbjReopenNotice } from './SsbjReopenNotice.client';
 import { SsbjReportTabs } from './SsbjReportTabs';
 
@@ -35,6 +37,7 @@ export const SsbjReportHeader = () => {
           current={overview.route.current}
           workingAccess={overview.workingAccess}
           progress={overview.workingAccess ? overview.progress.progress : null}
+          aside={<SsbjFeatureSearch reportId={overview.reportId} workingAccess={overview.workingAccess} />}
         />
       </div>
       {notice && (

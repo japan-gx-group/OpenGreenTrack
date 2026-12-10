@@ -27,7 +27,7 @@ export const SsbjReopenNotice = ({ reportId, notice, current }: SsbjReopenNotice
   const base = `/ssbj/${encodeURIComponent(reportId)}`;
   const who = isLoading ? null : memberName(members, notice.actorUserId);
   return (
-    <div role="status" data-testid="ssbj-reopen-notice"
+    <div id="ssbj-reopen-notice" role="status" data-testid="ssbj-reopen-notice"
       className="flex items-start gap-2 rounded-md border border-warning bg-warning-soft px-4 py-3 text-sm text-warning">
       <Undo2 aria-hidden="true" size={16} className="mt-0.5 shrink-0" />
       <div className="flex min-w-0 flex-col gap-1">

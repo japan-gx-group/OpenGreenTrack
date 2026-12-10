@@ -160,7 +160,7 @@ export const validateSsbjRiskOpportunityInput = (
   );
   if (unknownTargets.length > 0) {
     // 画面に出す文言なので、項目 ID ではなく章名で知らせる（「戦略：一覧に無い項目」）。
-    errors.push(`要求項目マスターに無い項目は関連付けられません（${unknownTargets.map(formatLinkTargetWithLabel).join('、')}）。一覧から項目を選んでください`);
+    errors.push(`開示要求の一覧に無い項目は関連付けられません（${unknownTargets.map(formatLinkTargetWithLabel).join('、')}）。一覧から項目を選んでください`);
   }
   return errors;
 };

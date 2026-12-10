@@ -601,3 +601,14 @@ describe('SsbjRisksOpportunities（業種から出した候補）', () => {
     expect(candidateRow('common.carbon_pricing').querySelector('button')).toBeNull();
   });
 });
+
+describe('SsbjRisksOpportunities（タブの説明と試行版の注記）', () => {
+  it('画面の頭に「このタブで記入すること」の説明を出し、試行版の注記は出さない', async () => {
+    await renderScreen();
+    const intro = document.querySelector('[data-testid="ssbj-tab-intro"]');
+    expect(intro?.textContent).toContain('このタブで記入すること');
+    expect(intro?.textContent).toContain('終わったら');
+    expect(document.body.textContent).not.toContain('SSBJレポートは社内確認用の試行版です');
+    expect(intro?.textContent).toContain('先に要るもの');
+  });
+});

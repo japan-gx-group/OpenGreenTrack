@@ -75,7 +75,7 @@ export const SsbjReportStatusCard = ({ report, onChanged, disabled, checklist }:
   };
 
   return (
-    <Card data-testid="ssbj-report-status-card">
+    <Card id="ssbj-report-status" data-testid="ssbj-report-status-card">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="m-0 text-base font-bold">状態と承認</h2>
         <SsbjReportStatusBadge status={review.status} />

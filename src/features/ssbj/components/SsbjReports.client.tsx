@@ -2,6 +2,7 @@
 
 // SSBJ レポートの一覧画面（/ssbj）。ヘッダーで選択中の年度のレポートを一覧し、新規作成できる。
 // 一覧の読込は useSsbjReports、作成フォームは useSsbjReportForm が持ち、ここは組み立てるだけ。
+// 見出しの右に「機能を調べる」（SsbjFeatureSearch）を置く。レポートを選んでいないので、レポートの中の機能へは移れない。
 
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
@@ -17,7 +18,8 @@ import { useSsbjReportForm } from '../hooks/useSsbjReportForm';
 import { useSsbjMyRole } from '../hooks/useSsbjMyRole';
 import { useSsbjReports } from '../hooks/useSsbjReports';
 import { createSsbjReport } from '../services/reportService';
-import { canEditSsbj } from '../utils/memberRole';
+import { canEditSsbj, canViewSsbjWorking } from '../utils/memberRole';
+import { SsbjFeatureSearch } from './SsbjFeatureSearch.client';
 import { SsbjReportCreateDialog } from './SsbjReportCreateDialog.client';
 import { SsbjReportTable } from './SsbjReportTable';
 import { SsbjTrialNotice } from './SsbjTrialNotice';
@@ -62,8 +64,9 @@ export const SsbjReports = () => {
         <PageHeading
           title="SSBJレポート"
           description="サステナビリティ関連財務開示（SSBJ）の下書きを年度ごとに作成します"
+          actions={<SsbjFeatureSearch reportId={null} workingAccess={!myRole.isLoading && canViewSsbjWorking(myRole.role)} />}
           primaryAction={canEditSsbj(myRole.role) ? (
-            <Button type="button" onClick={openCreate} disabled={!selectedFiscalYear}>
+            <Button id="ssbj-report-create" type="button" onClick={openCreate} disabled={!selectedFiscalYear}>
               <Plus size={15} strokeWidth={1.9} />
               新規作成
             </Button>

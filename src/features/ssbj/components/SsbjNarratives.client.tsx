@@ -55,7 +55,7 @@ import { SsbjLockedNotice } from './SsbjLockedNotice';
 import { SsbjRoleNotice } from './SsbjRoleNotice';
 import { SsbjNarrativeItemCard, type SsbjNarrativeItemCardHandle } from './SsbjNarrativeItemCard.client';
 import { SsbjNarrativeToc } from './SsbjNarrativeToc';
-import { SsbjTrialNotice } from './SsbjTrialNotice';
+import { SsbjTabIntro } from './SsbjTabIntro';
 import { SsbjUnsavedChangesDialog } from './SsbjUnsavedChangesDialog.client';
 
 // 文章以外で答える要求の案内先（path はレポート配下のパス。null は画面で入力しないもの）。
@@ -199,7 +199,7 @@ export const SsbjNarratives = ({ reportId }: { reportId: string }) => {
         >
           <ArrowLeft size={16} /> レポート詳細へ戻る
         </Link>
-        <SsbjTrialNotice />
+        <SsbjTabIntro path="narratives" />
         {report && <SsbjLockedNotice report={report} />}
         {report && <SsbjRoleNotice role={myRole.role} isLoading={myRole.isLoading} />}
         {(reportError || narrativesError) && (
@@ -228,7 +228,7 @@ export const SsbjNarratives = ({ reportId }: { reportId: string }) => {
             <Card>
               {/* 日本語の文を JSX の途中で改行すると、表示で改行が空白になるため 1 行で書く */}
               <p className="m-0 text-sm text-text-muted">
-                要求項目マスター（暫定版）の項目ごとに、開示する文章を書きます。1 つの文章で、一般開示基準と気候関連開示基準の同じ趣旨の要求にまとめて答えます。「〜していない」場合は、非該当ではなく「していない」と書いて入力済みにします。変更は作業中の内容です。保存版は、レポート詳細の「保存版を作成」で残します。
+                「〜していない」場合は、非該当ではなく「していない」と書いて入力済みにします。
               </p>
             </Card>
             <SsbjNarrativeToc

@@ -39,7 +39,7 @@ import { SsbjRiskOpportunityDeleteDialog } from './SsbjRiskOpportunityDeleteDial
 import { SsbjRiskOpportunityDialog } from './SsbjRiskOpportunityDialog.client';
 import { SsbjRiskOpportunityList } from './SsbjRiskOpportunityList';
 import { SsbjTimeHorizonCard } from './SsbjTimeHorizonCard.client';
-import { SsbjTrialNotice } from './SsbjTrialNotice';
+import { SsbjTabIntro } from './SsbjTabIntro';
 import { useSsbjMyRole } from '../hooks/useSsbjMyRole';
 import { isSsbjReadOnly } from '../utils/reportStatus';
 import { SsbjLockedNotice } from './SsbjLockedNotice';
@@ -183,7 +183,7 @@ export const SsbjRisksOpportunities = ({ reportId }: { reportId: string }) => {
           <ArrowLeft size={16} /> レポート詳細へ戻る
         </Link>
 
-        <SsbjTrialNotice />
+        <SsbjTabIntro path="risks" />
         {report && <SsbjLockedNotice report={report} />}
         {report && <SsbjRoleNotice role={myRole.role} isLoading={myRole.isLoading} />}
 
@@ -232,7 +232,7 @@ export const SsbjRisksOpportunities = ({ reportId }: { reportId: string }) => {
               onExclude={excludeCandidate}
               onUndo={undoCandidate}
             />
-            <Card>
+            <Card id="ssbj-risks-list">
               <h2 className="m-0 mb-4 text-base font-bold">登録済みのリスク・機会（{list.items.length}件）</h2>
               <SsbjRiskOpportunityList
                 items={list.items}

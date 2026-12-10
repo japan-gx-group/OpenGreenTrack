@@ -56,7 +56,7 @@ export const SsbjPreviewJudgements = ({
                 <TableCell className="min-w-48 whitespace-normal">
                   {/* 要求 ID は画面・印刷に出さず、項番号を添える。 */}
                   {requirement && <span className="block text-xs text-text-muted">{formatRequirementReferences(requirement)}</span>}
-                  {requirement?.summary ?? '要求項目マスターに無い要求'}
+                  {requirement?.summary ?? '開示要求の一覧に無い要求'}
                 </TableCell>
                 <TableCell>{SSBJ_APPLICABILITY_LABELS[judgement.applicability]}</TableCell>
                 <TableCell>{SSBJ_MATERIALITY_LABELS[judgement.materiality]}</TableCell>

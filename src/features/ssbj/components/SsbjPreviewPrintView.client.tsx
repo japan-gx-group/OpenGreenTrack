@@ -6,7 +6,7 @@
 // 表示する内容（作業中 / 保存版）はクエリ（source）で受け取る。
 // 印刷・PDF は社外に共有されうるため、内部メモと根拠文書の内部記録（開示しない内容）は常に出さない。
 // クエリに internal=1 などが付いていても読まない（URL を直接開いても内部情報が印刷に混ざらないようにする）。
-// このタブの「印刷 / PDFとして保存」を選ぶたびに、表示している版と一緒に操作履歴に記録する（hooks/useSsbjPrintRecorder.ts）。
+// このタブの「印刷・PDFとして保存」を選ぶたびに、表示している版と一緒に操作履歴に記録する（hooks/useSsbjPrintRecorder.ts）。
 // 開いた直後の自動の印刷は、プレビューで選んだ操作の続きのため記録しない（プレビュー側で記録済み）。
 // 閲覧者は、クエリにかかわらず承認した保存版の開示する内容（内部メモ・内部記録を除いたもの）を API から読む
 // （閲覧者は保存版の行を読めない。docs/authorization-matrix.md §2.3）。
@@ -63,7 +63,7 @@ export const SsbjPreviewPrintView = ({ reportId }: { reportId: string }) => {
       <div className="report-print-toolbar report-print-no-print">
         <span className="report-print-toolbar-title">SSBJ レポートのプレビュー</span>
         <button type="button" onClick={() => { if (source) void printAgain(source); }} disabled={!source} className="report-print-button">
-          <Printer size={16} /> 印刷 / PDFとして保存
+          <Printer size={16} /> 印刷・PDFとして保存
         </button>
       </div>
 
@@ -77,7 +77,7 @@ export const SsbjPreviewPrintView = ({ reportId }: { reportId: string }) => {
       {source && (
         <p className="report-print-hint report-print-no-print">
           きれいに出力するコツ: 印刷ダイアログで「背景のグラフィック」を有効に、「ヘッダーとフッター」を無効にしてください。用紙は A4 縦・倍率 100% を想定しています。
-          「印刷 / PDFとして保存」を選ぶと、表示している版と一緒に操作履歴に記録されます（印刷を取り消しても記録は残ります）。
+          「印刷・PDFとして保存」を選ぶと、表示している版と一緒に操作履歴に記録されます（印刷を取り消しても記録は残ります）。
         </p>
       )}
 

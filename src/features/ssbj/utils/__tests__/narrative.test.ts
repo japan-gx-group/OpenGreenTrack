@@ -32,7 +32,7 @@ describe('入力の正規化と検証', () => {
     expect(validateSsbjNarrativeInput('governance.oversight_body', empty)).not.toEqual([]);
     const ok = normalizeSsbjNarrativeInput({ state: 'answered', text: '本文', internalNote: '', templateInput: null });
     expect(validateSsbjNarrativeInput('governance.oversight_body', ok)).toEqual([]);
-    expect(validateSsbjNarrativeInput('governance.unknown_item', ok)).toContain('要求項目マスターに無い項目です');
+    expect(validateSsbjNarrativeInput('governance.unknown_item', ok)).toContain('開示要求の一覧に無い項目です');
   });
 
   it('テンプレートの【 】が残ったまま入力済みにはできず、書きかけは内部メモに移すよう案内する', () => {
