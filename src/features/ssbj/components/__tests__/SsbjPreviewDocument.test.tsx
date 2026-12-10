@@ -255,7 +255,7 @@ describe('SsbjPreviewDocument（該当性・重要性の判断）', () => {
     expect(text()).toContain('適用初年度の経過措置により、スコープ 3 のカテゴリー別の内訳を開示していない。');
     expect(text()).toContain('その旨の説明が未入力');
     expect(rendered.container.querySelector('[data-testid="ssbj-preview-judgement-pending"]')?.textContent)
-      .toMatch(/判断が済んでいない要求: \d+ \/ \d+ 件/);
+      .toMatch(/未判断の要求項目: \d+ \/ \d+ 件/);
     expect(text()).not.toContain('Scope 3 の算定体制を整備中（架空）。');
     rendered.unmount();
     rendered = render(<SsbjPreviewDocument source={working()} showInternalNotes />);

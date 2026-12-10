@@ -227,7 +227,7 @@ export const SsbjNarrativeItemCard = ({
             )}
             {placeholders.length > 0 && (
               <p data-testid="ssbj-template-placeholders" className="m-0 text-xs text-warning">
-                置き換えていない【 】が {placeholders.length} か所あります: {placeholders.join(' ')}
+                書き換えていない【 】が {placeholders.length} か所あります: {placeholders.join(' ')}
               </p>
             )}
           </div>
@@ -259,8 +259,7 @@ export const SsbjNarrativeItemCard = ({
                 <DialogDescription asChild>
                   <div className="flex flex-col gap-2">
                     <p className="m-0">
-                      下書きは、選んだ内容を並べただけの出発点です。開示する文章として、自社の事実（体制・時期・数値など）に合っているかを確かめ、
-                      必要に応じて書き足してから保存してください。
+                      下書きは、選んだ内容を並べただけの出発点です。開示する文章として、自社の事実（体制・時期・数値など）に合っているかを確かめ、必要に応じて書き足してから保存してください。
                     </p>
                     <p className="m-0">確かめたうえでこの文のままでよければ、「このまま保存」を押してください。</p>
                   </div>
@@ -281,8 +280,7 @@ export const SsbjNarrativeItemCard = ({
                 <DialogDescription asChild>
                   <div className="flex flex-col gap-2">
                     <p className="m-0">
-                      「{SSBJ_FIELD_STATE_LABELS[form.values.state]}」で保存すると、本文は保存されず空になります。
-                      書きかけの文章を残す場合は、内部メモに移してから保存してください。
+                      「{SSBJ_FIELD_STATE_LABELS[form.values.state]}」で保存すると、本文は保存されず空になります。書きかけの文章を残す場合は、内部メモに移してから保存してください。
                     </p>
                     <p className="m-0">
                       「編集に戻る」を押すと、保存せずに編集へ戻ります。状態を「{SSBJ_FIELD_STATE_LABELS.answered}」に戻すと、入力した文章が表示されます。
