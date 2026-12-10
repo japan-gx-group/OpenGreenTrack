@@ -20,6 +20,8 @@ afterEach(() => {
   rendered?.unmount();
   rendered = null;
   vi.clearAllMocks();
+  vi.restoreAllMocks();
+  window.localStorage.clear();
 });
 
 const OVERSIGHT_INTERNAL_NOTE = '親会社との関係は確認済み（架空）。';
@@ -115,7 +117,7 @@ describe('SsbjVersionCompare', () => {
     expect(text()).toContain('版 2 → 版 3');
   });
 
-  it('文章の追加は色付きで、項目の名前は要求項目マスターの名前。「見た」は画面の中で数え、内部メモは選んだときだけ出す', async () => {
+  it('文章の追加は色付きで、項目の名前は要求項目マスターの名前。「見た」を数え、内部メモは選んだときだけ出す', async () => {
     await open('2025-11-12T00:00:00.000Z');
     expect(text()).toContain('版 1 → 版 3 ・ 変更 1 項目');
     const items = rendered!.container.querySelectorAll('[data-testid="ssbj-version-change"]');
@@ -161,5 +163,95 @@ describe('SsbjVersionCompare', () => {
     await flush();
     expect(getLatestSsbjReviewRequestAt).toHaveBeenCalledTimes(2);
     expect(text()).toContain('版 1 → 版 3');
+  });
+
+  describe('「見た」をこのブラウザに残す', () => {
+    /** 依頼の日時をこれにすると、既定の組は版 1 → 版 3（変わった項目は 1 つ）。 */
+    const REQUESTED_AFTER_VERSION_1 = '2025-11-12T00:00:00.000Z';
+    const seenStorageKey = (from: number, to: number) =>
+      `ssbj:version-compare-seen:${fictionalVersion.reportId}:${stored[from - 1].id}:${stored[to - 1].id}`;
+    const seenCheckbox = () =>
+      rendered!.container.querySelector<HTMLElement>('[data-testid="ssbj-version-change"] button[role="checkbox"]')!;
+    const hasClearButton = () => Array.from(rendered!.container.querySelectorAll('button'))
+      .some(button => button.textContent?.includes('見た印をすべて外す'));
+    const reopen = async () => {
+      click(buttonWith('比べるのをやめる'));
+      click(buttonWith('版を比べる'));
+      await flush();
+      await flush();
+    };
+
+    it('付けた「見た」は、比べるのを閉じて開き直しても、ほかの画面へ移って戻っても残る', async () => {
+      await open(REQUESTED_AFTER_VERSION_1);
+      click(seenCheckbox());
+      expect(text()).toContain('（見た 1 / 1）');
+      // 値は見た項目のキーの配列。
+      expect(JSON.parse(window.localStorage.getItem(seenStorageKey(1, 3)) ?? 'null')).toHaveLength(1);
+
+      await reopen();
+      expect(text()).toContain('（見た 1 / 1）');
+      expect(seenCheckbox().getAttribute('aria-checked')).toBe('true');
+
+      // ほかの画面へ移ると、保存履歴の画面ごと作り直す。
+      rendered!.unmount();
+      rendered = null;
+      vi.clearAllMocks();
+      await open(REQUESTED_AFTER_VERSION_1);
+      expect(text()).toContain('（見た 1 / 1）');
+    });
+
+    it('別の版の組では別に数える（同じ項目でも、組ごとに印を持つ）', async () => {
+      await open(REQUESTED_AFTER_VERSION_1);
+      click(seenCheckbox());
+      expect(text()).toContain('版 1 → 版 3 ・ 変更 1 項目');
+      expect(text()).toContain('（見た 1 / 1）');
+
+      // 版 2 は版 3 と同じ内容なので、版 1 → 版 2 でも同じ項目が変わっている。
+      await choose('toId', 2);
+      expect(text()).toContain('版 1 → 版 2 ・ 変更 1 項目');
+      expect(text()).toContain('（見た 0 / 1）');
+      expect(window.localStorage.getItem(seenStorageKey(1, 2))).toBeNull();
+
+      await choose('toId', 3);
+      expect(text()).toContain('（見た 1 / 1）');
+    });
+
+    it('「見た印をすべて外す」で、その組の印とブラウザの記録を消す', async () => {
+      await open(REQUESTED_AFTER_VERSION_1);
+      expect(hasClearButton()).toBe(false);
+      click(seenCheckbox());
+      click(buttonWith('見た印をすべて外す'));
+      expect(text()).toContain('（見た 0 / 1）');
+      expect(seenCheckbox().getAttribute('aria-checked')).toBe('false');
+      expect(window.localStorage.getItem(seenStorageKey(1, 3))).toBeNull();
+      expect(hasClearButton()).toBe(false);
+
+      await reopen();
+      expect(text()).toContain('（見た 0 / 1）');
+    });
+
+    it('今の差分に無い項目の印は数えない', async () => {
+      window.localStorage.setItem(seenStorageKey(1, 3), JSON.stringify(['前に比べたときだけあった項目']));
+      await open(REQUESTED_AFTER_VERSION_1);
+      expect(text()).toContain('（見た 0 / 1）');
+      expect(hasClearButton()).toBe(false);
+    });
+
+    it('ブラウザに読み書きできなくても、画面の中では「見た」を付け外しできる', async () => {
+      const denied = () => { throw new Error('denied'); };
+      vi.spyOn(Storage.prototype, 'getItem').mockImplementation(denied);
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(denied);
+      vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(denied);
+      await open(REQUESTED_AFTER_VERSION_1);
+      expect(text()).toContain('（見た 0 / 1）');
+
+      click(seenCheckbox());
+      expect(text()).toContain('（見た 1 / 1）');
+      await reopen();
+      expect(text()).toContain('（見た 1 / 1）');
+
+      click(buttonWith('見た印をすべて外す'));
+      expect(text()).toContain('（見た 0 / 1）');
+    });
   });
 });

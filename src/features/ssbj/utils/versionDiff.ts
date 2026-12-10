@@ -209,7 +209,7 @@ export type SsbjVersionFieldChange =
 
 /** 変わった項目 1 つ。added / removed は、片方の版にしか無い項目（リスク・機会、根拠文書など ID で区別するもの）。 */
 export type SsbjVersionChange = {
-  /** 画面の中で「見た」を覚えるための一意のキー。 */
+  /** 「見た」を覚えるための一意のキー。ブラウザの記録（hooks/useSsbjVersionCompareSeen.ts）にもこのキーで残すため、形を変えると前に付けた印は数えなくなる。 */
   key: string;
   /** まとまりの名前（例「ガバナンス・戦略等の文章」）。 */
   group: string;
