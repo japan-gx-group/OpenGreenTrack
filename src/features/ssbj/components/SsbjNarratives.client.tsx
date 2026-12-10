@@ -12,6 +12,7 @@
 // 一覧の上に、スクロールしても付いてくる目次（SsbjNarrativeToc）を出し、項目ごとの状態の印からその項目へ移れる。
 
 import { useCallback, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import Link from 'next/link';
 import { ArrowLeft, FileCheck2 } from 'lucide-react';
 import { PageHeading } from '@/components/layout/PageHeading';
@@ -37,8 +38,10 @@ import {
   mergeSsbjNarrativeDrafts,
   ssbjNarrativeAnchorId,
   ssbjNarrativeEntriesOfSection,
+  ssbjNarrativeIsRemaining,
   ssbjNextNarrativeToEdit,
 } from '../utils/narrative';
+import { ssbjScrollBehavior } from '../utils/editorScroll';
 import { useSsbjMyRole } from '../hooks/useSsbjMyRole';
 import { isSsbjReadOnly } from '../utils/reportStatus';
 import { SSBJ_REQUIREMENTS, findSsbjNarrativeItem } from '../utils/requirementMaster';
@@ -113,12 +116,32 @@ export const SsbjNarratives = ({ reportId }: { reportId: string }) => {
     if (handle) cardHandles.current.set(itemId, handle);
     else cardHandles.current.delete(itemId);
   }, []);
-  // 目次と一覧に使う、章ごとの項目（保存済みの内容）。「入力済みでない項目だけ表示」では一覧だけを絞り、目次は全項目を出す。
-  const [onlyUnanswered, setOnlyUnanswered] = useState(false);
+  // 目次と一覧に使う、章ごとの項目（保存済みの内容）。「済みでない項目だけ表示」では一覧だけを絞り、目次は全項目を出す。
+  const [onlyRemaining, setOnlyRemaining] = useState(false);
   const entriesBySection = SSBJ_SECTION_IDS.map(sectionId => ({
     sectionId,
     entries: ssbjNarrativeEntriesOfSection(sectionId, narratives),
   }));
+  // 絞り込みで一覧から外す項目。未保存の入力がある項目は外さない（外すとカードが消え、書きかけの入力が失われるため）。
+  const hiddenItemIds = new Set<SsbjItemId>(onlyRemaining
+    ? entriesBySection.flatMap(section => section.entries)
+      .filter(entry => !ssbjNarrativeIsRemaining(entry) && !dirtyItemIds.includes(entry.itemId))
+      .map(entry => entry.itemId)
+    : []);
+  // 一覧から外れている項目へ移る（目次の印・右のプレビューで押したとき）。絞り込みを外してカードを描いてから、
+  // 目次からはその項目まで動かし、プレビューからは今までどおり編集を始める。
+  const revealItem = (itemId: SsbjItemId, mode: 'scroll' | 'edit') => {
+    flushSync(() => setOnlyRemaining(false));
+    if (mode === 'edit') {
+      itemFocus.requestEdit(itemId);
+      return;
+    }
+    document.getElementById(ssbjNarrativeAnchorId(itemId))?.scrollIntoView?.({ block: 'start', behavior: ssbjScrollBehavior() });
+  };
+  const selectFromPreview = (itemId: SsbjItemId) => {
+    if (hiddenItemIds.has(itemId)) revealItem(itemId, 'edit');
+    else itemFocus.requestEdit(itemId);
+  };
   const saveAndNext = (itemId: SsbjItemId) => {
     const next = ssbjNextNarrativeToEdit(entriesBySection.flatMap(section => section.entries), itemId);
     if (next) cardHandles.current.get(next)?.openForEdit();
@@ -177,7 +200,7 @@ export const SsbjNarratives = ({ reportId }: { reportId: string }) => {
             itemFocus={{
               activeItemId: itemFocus.activeItemId,
               editingItemIds: Object.keys(drafts) as SsbjItemId[],
-              onSelect: itemFocus.requestEdit,
+              onSelect: selectFromPreview,
             }}
           >
             <Card>
@@ -186,17 +209,20 @@ export const SsbjNarratives = ({ reportId }: { reportId: string }) => {
                 要求項目マスター（暫定版）の項目ごとに、開示する文章を書きます。1 つの文章で、一般開示基準と気候関連開示基準の同じ趣旨の要求にまとめて答えます。「〜していない」場合は、非該当ではなく「していない」と書いて入力済みにします。変更は作業中の内容です。保存版は、レポート詳細の「保存版を作成」で残します。
               </p>
             </Card>
-            <SsbjNarrativeToc sections={entriesBySection} onlyUnanswered={onlyUnanswered} onOnlyUnansweredChange={setOnlyUnanswered} />
+            <SsbjNarrativeToc
+              sections={entriesBySection}
+              onlyRemaining={onlyRemaining}
+              onOnlyRemainingChange={setOnlyRemaining}
+              hiddenItemIds={hiddenItemIds}
+              onReveal={itemId => revealItem(itemId, 'scroll')}
+            />
             {entriesBySection.map(({ sectionId, entries }) => {
-              // 未保存の入力がある項目は外さない（外すとカードが消え、書きかけの入力が失われるため）。
-              const shown = onlyUnanswered
-                ? entries.filter(entry => entry.text.disclosure.state !== 'answered' || dirtyItemIds.includes(entry.itemId))
-                : entries;
+              const shown = entries.filter(entry => !hiddenItemIds.has(entry.itemId));
               return (
               <section key={sectionId} id={`ssbj-narratives-${sectionId}`} className="flex scroll-mt-40 flex-col gap-3">
                 <h2 className="m-0 text-base font-bold">{SSBJ_SECTION_LABELS[sectionId]}</h2>
-                {onlyUnanswered && shown.length === 0 && (
-                  <p className="m-0 text-sm text-text-muted">この章の項目は、すべて入力済みです。</p>
+                {onlyRemaining && shown.length === 0 && (
+                  <p className="m-0 text-sm text-text-muted">この章の項目は、すべて済みです。</p>
                 )}
                 {shown.map(entry => (
                   <div key={entry.itemId} id={ssbjNarrativeAnchorId(entry.itemId)} className="scroll-mt-40">
