@@ -4,6 +4,7 @@
 // 「基準年度の実績 × (1 - その年度の削減率/100)」として導出する。
 // 削減率が入っていない年度は「目標未設定」として扱う。
 
+import { normalizeAmountInput } from '@/features/data-input/services/entrySubmission';
 import { normalizeFiscalYearStartMonth } from '@/lib/fiscal-year/fiscalYearPeriod';
 
 export const toNumber = (value: number | string | null | undefined): number => {
@@ -20,9 +21,19 @@ export const MAX_REDUCTION_PERCENT = 100;
 // Number() ではなく文字列パターンで小数桁数を検証する。
 const REDUCTION_PERCENT_PATTERN = /^\d+(\.\d{1,2})?$/;
 
+// IME で入れた全角数字・全角小数点も受け付けるため、活動量の入力欄と同じ normalizeAmountInput で
+// 半角に直してから検証する（入力欄の表示は打ったままにし、直すのは検証・保存の値だけ）。
+// ただしカンマを含む入力は直さずに残し、パターンで無効にする。normalizeAmountInput はカンマを
+// 桁区切りとして除くが、100 以下の削減率に桁区切りは無く、「1,5」は小数点の打ち間違いと考えられるため
+// （除くと 15% として黙って通ってしまう）。
+const normalizeReductionPercentInput = (raw: string): string => {
+  const trimmed = raw.trim();
+  return /[,\uFF0C]/.test(trimmed) ? trimmed : normalizeAmountInput(trimmed);
+};
+
 // 入力欄の文字列が保存可能かどうか。空欄（=未設定として許容）は valid 扱い。
 export const isValidReductionPercentInput = (raw: string): boolean => {
-  const trimmed = raw.trim();
+  const trimmed = normalizeReductionPercentInput(raw);
   if (trimmed === '') return true;
   return REDUCTION_PERCENT_PATTERN.test(trimmed) && Number(trimmed) <= MAX_REDUCTION_PERCENT;
 };
@@ -30,7 +41,7 @@ export const isValidReductionPercentInput = (raw: string): boolean => {
 // 入力欄の文字列を保存用の数値に変換する。空欄は「未設定」を意味する null を返す。
 // 不正な入力（負の値・100超・小数3桁以上・数値化不能）は null を返す。
 export const parseReductionPercentInput = (raw: string): number | null => {
-  const trimmed = raw.trim();
+  const trimmed = normalizeReductionPercentInput(raw);
   if (trimmed === '') return null;
   return isValidReductionPercentInput(trimmed) ? Number(trimmed) : null;
 };
