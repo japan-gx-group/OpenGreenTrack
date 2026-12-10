@@ -3,12 +3,15 @@
 // プレビューが描けないセクションは黙って落とさず、名前を出して知らせる（出力漏れを見落とさないため）。
 // itemFocus は 2 画面エディタの右側だけが渡す（文章の項目と左の入力を結ぶ）。印刷ビュー・保存版の表示では渡さない。
 // 保存版の版 ID は、印刷ビュー（PDF）だけが showVersionId で出す（外に出す紙で、どの版かをたどるため）。画面には出さない。
+// interaction も 2 画面エディタの右側だけが渡す。全部の項目を押せるようにし（押した項目を入力する画面・行へ移る）、
+// 直近の保存版から変わった項目に印を出す（SsbjPreviewTarget.client.tsx）。文章の項目は、itemFocus が無ければ interaction で結ぶ。
 
 import { formatDateTime } from '@/lib/datetime';
 import type { SsbjPreviewSource } from '../services/previewService';
 import { SSBJ_SECTION_LABELS } from '../types';
 import { scope2BasisTotalsOf } from '../utils/ogtValue';
 import { unsupportedPreviewSections } from '../utils/preview';
+import { SSBJ_PREVIEW_KEYS, ssbjNarrativeItemIdOfKey } from '../utils/previewTarget';
 import { SsbjPreviewEvidence } from './SsbjPreviewEvidence';
 import { SsbjPreviewExternalEmissions } from './SsbjPreviewExternalEmissions';
 import { SsbjPreviewGhg } from './SsbjPreviewGhg';
@@ -16,6 +19,7 @@ import { SsbjPreviewReductionTarget } from './SsbjPreviewReductionTarget';
 import { SsbjPreviewJudgements } from './SsbjPreviewJudgements';
 import { SsbjPreviewNarratives, type SsbjPreviewItemFocus } from './SsbjPreviewNarratives';
 import { SsbjPreviewRisks, SsbjPreviewTimeHorizons } from './SsbjPreviewStrategy';
+import { SsbjPreviewChangedMark, SsbjPreviewTarget, type SsbjPreviewInteraction } from './SsbjPreviewTarget.client';
 import { SsbjReportBasicInfo } from './SsbjReportBasicInfo';
 
 const NOTES = [
@@ -33,12 +37,19 @@ const SCOPE2_NOTE_WITH_BASIS =
 const SCOPE2_NOTE_WITHOUT_BASIS =
   'OGT の Scope 2 算定値は、ロケーション基準・マーケット基準を区別していません（基準不明）。基準ごとの Scope 2 は、「外部で算定した排出量」に示したものだけです。';
 
-const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
+const Section = ({ title, aside, children }: { title: string; aside?: React.ReactNode; children: React.ReactNode }) => (
   <section className="report-print-section flex flex-col gap-3">
-    <h2 className="report-print-section-heading m-0">{title}</h2>
+    <h2 className="report-print-section-heading m-0">{title}{aside}</h2>
     {children}
   </section>
 );
+
+/** 文章の項目を、interaction で結ぶ（文章の画面以外の右のプレビュー。押すと文章の画面のその項目へ移る）。 */
+const narrativeFocusOf = (interaction: SsbjPreviewInteraction): SsbjPreviewItemFocus => ({
+  activeItemId: ssbjNarrativeItemIdOfKey(interaction.activeKey) as SsbjPreviewItemFocus['activeItemId'],
+  editingItemIds: [],
+  onSelect: itemId => interaction.onSelect(SSBJ_PREVIEW_KEYS.narrative(itemId)),
+});
 
 const sourceDescription = (source: SsbjPreviewSource, showVersionId: boolean): string =>
   source.kind === 'working'
@@ -50,14 +61,19 @@ export const SsbjPreviewDocument = ({
   showInternalNotes,
   itemFocus,
   showVersionId = false,
+  interaction,
 }: {
   source: SsbjPreviewSource;
   showInternalNotes: boolean;
   itemFocus?: SsbjPreviewItemFocus;
   /** 保存版の版 ID を先頭に出すか。印刷ビューだけが true にする。 */
   showVersionId?: boolean;
+  interaction?: SsbjPreviewInteraction;
 }) => {
   const { report, sections } = source.snapshot;
+  const narrativeFocus = itemFocus ?? (interaction && narrativeFocusOf(interaction));
+  const changedKeys = interaction?.changedKeys;
+  const mark = (key: string) => <SsbjPreviewChangedMark interaction={interaction} changedKey={key} />;
   const unsupported = unsupportedPreviewSections(source.snapshot);
   const scope2WithBasis = !!sections.ghg && scope2BasisTotalsOf(sections.ghg.values) !== null;
 
@@ -76,47 +92,54 @@ export const SsbjPreviewDocument = ({
         </p>
       </header>
 
-      <Section title="基本情報">
-        <SsbjReportBasicInfo report={report} />
+      <Section title="基本情報" aside={mark(SSBJ_PREVIEW_KEYS.report)}>
+        <SsbjPreviewTarget interaction={interaction} targetKey={SSBJ_PREVIEW_KEYS.report} label="基本情報">
+          <SsbjReportBasicInfo report={report} />
+        </SsbjPreviewTarget>
       </Section>
 
       <Section title={SSBJ_SECTION_LABELS.governance}>
-        <SsbjPreviewNarratives sectionId="governance" narratives={sections.narratives} showInternalNotes={showInternalNotes} itemFocus={itemFocus} />
+        <SsbjPreviewNarratives sectionId="governance" narratives={sections.narratives} showInternalNotes={showInternalNotes} itemFocus={narrativeFocus} changedKeys={changedKeys} />
       </Section>
 
       <Section title={SSBJ_SECTION_LABELS.strategy}>
-        <SsbjPreviewNarratives sectionId="strategy" narratives={sections.narratives} showInternalNotes={showInternalNotes} itemFocus={itemFocus} />
-        <h3 className="m-0 text-sm font-bold">リスク及び機会</h3>
-        <SsbjPreviewRisks items={sections.risks_opportunities} showInternalNotes={showInternalNotes} />
-        <h3 className="m-0 mt-2 text-sm font-bold">時間軸の定義</h3>
-        <SsbjPreviewTimeHorizons definitions={sections.time_horizons} showInternalNotes={showInternalNotes} />
+        <SsbjPreviewNarratives sectionId="strategy" narratives={sections.narratives} showInternalNotes={showInternalNotes} itemFocus={narrativeFocus} changedKeys={changedKeys} />
+        <h3 className="m-0 text-sm font-bold">リスク及び機会{mark(SSBJ_PREVIEW_KEYS.risksOpportunities)}</h3>
+        <SsbjPreviewRisks items={sections.risks_opportunities} showInternalNotes={showInternalNotes} interaction={interaction} />
+        <h3 className="m-0 mt-2 text-sm font-bold">時間軸の定義{mark(SSBJ_PREVIEW_KEYS.timeHorizons)}</h3>
+        <SsbjPreviewTimeHorizons definitions={sections.time_horizons} showInternalNotes={showInternalNotes} interaction={interaction} />
       </Section>
 
       <Section title={SSBJ_SECTION_LABELS.risk_management}>
-        <SsbjPreviewNarratives sectionId="risk_management" narratives={sections.narratives} showInternalNotes={showInternalNotes} itemFocus={itemFocus} />
+        <SsbjPreviewNarratives sectionId="risk_management" narratives={sections.narratives} showInternalNotes={showInternalNotes} itemFocus={narrativeFocus} changedKeys={changedKeys} />
       </Section>
 
       <Section title={SSBJ_SECTION_LABELS.metrics_targets}>
-        <h3 className="m-0 text-sm font-bold">温室効果ガス排出</h3>
-        <SsbjPreviewGhg ghg={sections.ghg} />
-        <h3 className="m-0 mt-2 text-sm font-bold">削減目標</h3>
-        <SsbjPreviewReductionTarget ghg={sections.ghg} />
-        <h3 className="m-0 mt-2 text-sm font-bold">外部で算定した排出量</h3>
+        <h3 className="m-0 text-sm font-bold">温室効果ガス排出{mark(SSBJ_PREVIEW_KEYS.ghg)}</h3>
+        <SsbjPreviewTarget interaction={interaction} targetKey={SSBJ_PREVIEW_KEYS.ghg} changedKey={null} label="温室効果ガス排出">
+          <SsbjPreviewGhg ghg={sections.ghg} changedKeys={changedKeys} />
+        </SsbjPreviewTarget>
+        <h3 className="m-0 mt-2 text-sm font-bold">削減目標{mark(SSBJ_PREVIEW_KEYS.reductionTarget)}</h3>
+        <SsbjPreviewTarget interaction={interaction} targetKey={SSBJ_PREVIEW_KEYS.reductionTarget} label="削減目標">
+          <SsbjPreviewReductionTarget ghg={sections.ghg} />
+        </SsbjPreviewTarget>
+        <h3 className="m-0 mt-2 text-sm font-bold">外部で算定した排出量{mark(SSBJ_PREVIEW_KEYS.externalEmissions)}</h3>
         <SsbjPreviewExternalEmissions
           items={sections.external_emissions}
           showInternalNotes={showInternalNotes}
           scope2WithBasis={scope2WithBasis}
+          interaction={interaction}
         />
         <h3 className="m-0 mt-2 text-sm font-bold">そのほかの指標・目標・測定方法の説明</h3>
-        <SsbjPreviewNarratives sectionId="metrics_targets" narratives={sections.narratives} showInternalNotes={showInternalNotes} itemFocus={itemFocus} />
+        <SsbjPreviewNarratives sectionId="metrics_targets" narratives={sections.narratives} showInternalNotes={showInternalNotes} itemFocus={narrativeFocus} changedKeys={changedKeys} />
       </Section>
 
       <Section title="該当性・重要性・記載しない理由">
-        <SsbjPreviewJudgements judgements={sections.judgements} showInternalNotes={showInternalNotes} />
+        <SsbjPreviewJudgements judgements={sections.judgements} showInternalNotes={showInternalNotes} interaction={interaction} />
       </Section>
 
-      <Section title="根拠文書">
-        <SsbjPreviewEvidence items={sections.evidence} showInternalNotes={showInternalNotes} />
+      <Section title="根拠文書" aside={mark(SSBJ_PREVIEW_KEYS.evidenceSection)}>
+        <SsbjPreviewEvidence items={sections.evidence} showInternalNotes={showInternalNotes} interaction={interaction} />
       </Section>
 
       {unsupported.length > 0 && (

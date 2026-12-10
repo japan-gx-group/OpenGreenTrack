@@ -13,6 +13,7 @@
 // 編集中のカードは 1 つにする（hooks/useSsbjNarrativeEditing.ts）。カードの「編集」・右のプレビューの項目・「保存して次へ」で
 // 別のカードを開くとき、編集中のカードに変更が無ければ閉じてから開き、変更があれば SsbjUnsavedChangesDialog で確かめる。
 // 項目へ移ったときは、固定した上のバーとタブのすぐ下に来る（カードと、章・項目の目印の scroll-margin-top）。
+// ほかの画面の右のプレビューで文章の項目を押して移ってきたときは、読み込み後にその項目まで動かす（useSsbjHashTarget）。
 
 import { useCallback, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -24,6 +25,7 @@ import { Card } from '@/components/ui/card';
 import { LoadingIndicator } from '@/components/ui/PageLoading';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { useSsbjEditorItemFocus } from '../hooks/useSsbjEditorItemFocus';
+import { useSsbjHashTarget } from '../hooks/useSsbjHashTarget';
 import { useSsbjNarrativeDrafts } from '../hooks/useSsbjNarrativeDrafts';
 import { useSsbjNarrativeEditing } from '../hooks/useSsbjNarrativeEditing';
 import { useSsbjNarratives } from '../hooks/useSsbjNarratives';
@@ -163,6 +165,8 @@ export const SsbjNarratives = ({ reportId }: { reportId: string }) => {
     if (next) editing.requestOpen(next, () => cardHandles.current.get(next)?.openForEdit(), itemId);
   };
 
+  useSsbjHashTarget(!reportLoading && !narrativesLoading && report !== null && !narrativesError);
+
   const requirementsOf = (sectionId: SsbjSectionId | null) =>
     SSBJ_REQUIREMENTS.filter(requirement => requirement.sectionId === sectionId);
 
@@ -219,6 +223,7 @@ export const SsbjNarratives = ({ reportId }: { reportId: string }) => {
             report={report}
             overrides={{ narratives: mergeSsbjNarrativeDrafts(narratives, drafts) }}
             hasUnsavedDrafts={Object.keys(drafts).length > 0}
+            screen="narratives"
             itemFocus={{
               activeItemId: itemFocus.activeItemId,
               editingItemIds: Object.keys(drafts) as SsbjItemId[],

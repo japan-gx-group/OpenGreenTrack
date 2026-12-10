@@ -467,6 +467,16 @@ const SECTION_GROUPS: Record<keyof SsbjSnapshotSections, string> = {
 };
 
 /**
+ * 変わった項目の、まとまりの名前（SsbjVersionChange.group）。項目のキーは「まとまりの名前:項目のキー」
+ * （基本情報・時間軸の定義はまとまりの名前だけ）。2 画面エディタのプレビューで、変わった項目を探すのに使う（utils/previewChanges.ts）。
+ */
+export const SSBJ_VERSION_DIFF_GROUPS = {
+  report: '基本情報',
+  ...SECTION_GROUPS,
+  suppliers: SUPPLIERS.group,
+} as const;
+
+/**
  * 2 つの保存版の、変わった項目だけを並べる（基本情報 → 文章 → リスク・機会 → 時間軸 → 判断 → GHG → 外部算定値 → 根拠文書）。
  * 内部メモ・内部記録を比べたくないときは、呼び出し元が両方を utils/disclosedSnapshot.ts で除いてから渡す
  * （キーの無い欄は変化にならない）。

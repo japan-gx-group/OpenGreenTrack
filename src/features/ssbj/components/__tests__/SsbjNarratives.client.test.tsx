@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { click, render, type RenderResult } from '@/lib/testing/render';
 import { FICTIONAL_DRAFT_REVIEW, fictionalNarratives, fictionalReportBasicInfo, fictionalSnapshot } from '../../__fixtures__/fictionalReport';
 
+// 右のプレビューから別の画面へ移る（router.push）ため、App Router の外で描くテストでは移動だけを差し替える。
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('../../services/reportService', async importOriginal => ({
   ...(await importOriginal<typeof import('../../services/reportService')>()), getSsbjReport: vi.fn(),
 }));

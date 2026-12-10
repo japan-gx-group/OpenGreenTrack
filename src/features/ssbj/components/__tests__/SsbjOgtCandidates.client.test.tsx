@@ -86,6 +86,9 @@ describe('SsbjOgtCandidates', () => {
     // OGT の削減目標（R2-32）も、採用する前に確かめられる。
     expect(content).toContain('OGT の削減目標');
     expect(content).toContain('基準年度比 12.5% 削減');
+    // 2 画面エディタの右のプレビューで OGT の値・削減目標を押して移ってくる先（採用欄・削減目標の欄）の目印。
+    expect(rendered.container.querySelector('#ssbj-ogt-adoption')?.textContent).toContain('レポートへの採用');
+    expect(rendered.container.querySelector('#ssbj-reduction-target')?.textContent).toContain('OGT の削減目標');
   });
 
   it('OGT に削減目標が無ければ、採用すると「未設定」として入ることを出す', async () => {
@@ -126,7 +129,7 @@ describe('SsbjOgtCandidates', () => {
 });
 
 describe('SsbjOgtCandidates（採用）', () => {
-  it('確認のうえ、表示中の候補値の指紋だけを送って採用し、採用状況を読み直す', async () => {
+  it('確認のうえ、表示中の候補値の指紋だけを送って採用し、採用状況を読み直して、トーストで知らせる', async () => {
     rendered = render(<SsbjOgtCandidates reportId={report.id} />);
     await settle();
     expect(rendered.container.textContent).toContain('まだ採用していません');
@@ -145,6 +148,7 @@ describe('SsbjOgtCandidates（採用）', () => {
     expect(getOgtAdoption).toHaveBeenCalledTimes(2);
     expect(rendered.container.textContent).toContain('採用済み');
     expect(rendered.container.textContent).toContain('採用した値は、表示中の候補値と同じです');
+    expect(rendered.container.textContent).toContain('OGT の値を採用しました');
   });
 
   it('採用した後で OGT の値が変わったら、変わった区分を知らせる（採用値は自動で変えない）', async () => {
@@ -172,6 +176,7 @@ describe('SsbjOgtCandidates（採用）', () => {
     await settle();
     expect(document.body.textContent).toContain('OGT の値が画面の表示から変わりました');
     expect(rendered.container.textContent).toContain('まだ採用していません');
+    expect(rendered.container.textContent).not.toContain('OGT の値を採用しました');
   });
 
   it('採用済みなら取り消せる', async () => {
@@ -184,6 +189,7 @@ describe('SsbjOgtCandidates（採用）', () => {
     await settle();
     expect(clearOgtAdoption).toHaveBeenCalledWith(report.id);
     expect(rendered.container.textContent).toContain('まだ採用していません');
+    expect(rendered.container.textContent).toContain('OGT の値の採用を取り消しました');
   });
 });
 

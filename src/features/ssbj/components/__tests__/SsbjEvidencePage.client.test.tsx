@@ -4,6 +4,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { click, keyDown, render, setInputValue, type RenderResult } from '@/lib/testing/render';
 import { FICTIONAL_DRAFT_REVIEW, fictionalEvidence, fictionalReportBasicInfo } from '../../__fixtures__/fictionalReport';
 
+// 右のプレビューから別の画面へ移る（router.push）ため、App Router の外で描くテストでは移動だけを差し替える。
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('../../services/reportService', async importOriginal => ({
   ...(await importOriginal<typeof import('../../services/reportService')>()),
   getSsbjReport: vi.fn(),
@@ -122,7 +124,7 @@ describe('SsbjEvidencePage', () => {
     expect(document.body.textContent).not.toMatch(/governance\.|strategy\.|risk_management\.|metrics_targets\./);
   });
 
-  it('「章」と「項目」を選んで登録すると、項目 ID は `章.項目` で保存される（識別子の欄は無い。主管部署は空でよい）', async () => {
+  it('「章」と「項目」を選んで登録すると、項目 ID は `章.項目` で保存される（識別子の欄は無い。主管部署は空でよい）。登録したらトーストで知らせる', async () => {
     vi.mocked(createSsbjEvidence).mockImplementation(async (_report, input) => ({ ...input, id: 'new-evidence', fileRecordedAt: null }));
     await open();
     click(button('根拠文書を追加'));
@@ -140,6 +142,7 @@ describe('SsbjEvidencePage', () => {
       itemId: 'strategy.business_model_impact', documentTitle: '追加資料', ownerDepartment: null,
     }));
     expect(document.body.textContent).toContain('戦略：ビジネス・モデルとバリュー・チェーンへの影響 · 資料名（内部記録）');
+    expect(document.body.textContent).toContain('根拠文書を登録しました');
   });
 
   it('項目を選ばずに保存しようとすると、保存せずに項目を選ぶよう知らせる。章を変えると項目は選び直す', async () => {
@@ -177,7 +180,7 @@ describe('SsbjEvidencePage', () => {
     expect(optionTexts('evidence-item')).toContain('（一覧に無い項目）');
   });
 
-  it('編集した資料を一覧に反映し、削除後は作業中の一覧から除く', async () => {
+  it('編集した資料を一覧に反映し、削除後は作業中の一覧から除く（保存・削除はトーストで知らせる）', async () => {
     const edited = { ...fictionalEvidence[0], documentTitle: '改訂版議事録' };
     vi.mocked(updateSsbjEvidence).mockResolvedValue(edited);
     vi.mocked(deleteSsbjEvidence).mockResolvedValue();
@@ -190,6 +193,7 @@ describe('SsbjEvidencePage', () => {
     await flush();
     expect(updateSsbjEvidence).toHaveBeenCalledWith(fictionalEvidence[0].id, expect.objectContaining({ documentTitle: '改訂版議事録' }));
     expect(document.body.textContent).toContain('改訂版議事録');
+    expect(document.body.textContent).toContain('根拠文書を保存しました');
 
     click(button('削除'));
     const deleteDialog = document.querySelector<HTMLElement>('[role="dialog"]');
@@ -198,6 +202,7 @@ describe('SsbjEvidencePage', () => {
     await flush();
     expect(deleteSsbjEvidence).toHaveBeenCalledWith(edited.id);
     expect(document.body.textContent).not.toContain('改訂版議事録');
+    expect(document.body.textContent).toContain('根拠文書を削除しました');
   });
 });
 

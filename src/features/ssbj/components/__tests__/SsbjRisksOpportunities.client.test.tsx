@@ -6,6 +6,7 @@ import {
   FICTIONAL_DRAFT_REVIEW,
   fictionalReportBasicInfo,
   fictionalRisksOpportunities,
+  fictionalSnapshot,
   fictionalTimeHorizonDefinitions,
 } from '../../__fixtures__/fictionalReport';
 import type { SsbjReportWorkingRecord, SsbjRiskOpportunityWorkingRecord } from '../../types';
@@ -15,6 +16,13 @@ import { SSBJ_EDIT_CONFLICT_MESSAGE, SsbjEditConflictError } from '../../utils/w
 // 登録（検証・関連付け・一覧への反映）、編集、削除、時間軸の定義の表示・保存を検証する。
 // Supabase を呼ぶ I/O だけをモックする。
 
+// 右のプレビューから別の画面へ移る（router.push）ため、App Router の外で描くテストでは移動だけを差し替える。
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
+// 右のプレビューの土台（作業中の内容）。読めないときはプレビューにエラーを出すだけなので、使うテストでだけ値を返す。
+vi.mock('../../services/previewService', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../services/previewService')>()),
+  getSsbjWorkingPreview: vi.fn(),
+}));
 vi.mock('../../services/reportService', async importOriginal => ({
   ...(await importOriginal<typeof import('../../services/reportService')>()),
   getSsbjReport: vi.fn(),
@@ -44,6 +52,7 @@ vi.mock('../../services/memberRoleService', async importOriginal => ({
   ...(await importOriginal<typeof import('../../services/memberRoleService')>()),
   getMySsbjRole: vi.fn(async () => 'editor'),
 }));
+import { getSsbjWorkingPreview } from '../../services/previewService';
 import { getSsbjReport } from '../../services/reportService';
 import {
   adoptSsbjRiskCandidate,
@@ -128,6 +137,7 @@ const renderScreen = async (): Promise<RenderResult> => {
 };
 
 beforeEach(() => {
+  vi.mocked(getSsbjWorkingPreview).mockRejectedValue(new Error('プレビューの取得に失敗しました'));
   vi.mocked(getSsbjReport).mockResolvedValue(REPORT);
   vi.mocked(listSsbjRisksOpportunities).mockResolvedValue(ITEMS);
   vi.mocked(getSsbjTimeHorizons).mockResolvedValue(fictionalTimeHorizonDefinitions);
@@ -610,5 +620,43 @@ describe('SsbjRisksOpportunities（タブの説明と試行版の注記）', () 
     expect(intro?.textContent).toContain('終わったら');
     expect(document.body.textContent).not.toContain('SSBJレポートは社内確認用の試行版です');
     expect(intro?.textContent).toContain('先に要るもの');
+  });
+});
+
+describe('SsbjRisksOpportunities（右のプレビューで押す）', () => {
+  // jsdom には scrollIntoView が無いので、このテストの間だけ置く。
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = vi.fn();
+    vi.mocked(getSsbjWorkingPreview).mockResolvedValue({ kind: 'working', draftRevision: 1, snapshot: fictionalSnapshot });
+  });
+  afterEach(() => { delete (Element.prototype as Partial<Element>).scrollIntoView; });
+  const previewTarget = (key: string) => document.querySelector<HTMLElement>(`aside [data-ssbj-preview-target="${key}"]`)!;
+
+  it('リスク・機会を押すと、左のその行へ移って編集のダイアログを開き、右でも枠で囲む', async () => {
+    await renderScreen();
+    await flushPromises();
+    const item = ITEMS[1];
+    act(() => { previewTarget(`risk:${item.id}`).click(); });
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+    expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts[0]).toBe(document.getElementById(`ssbj-target-risk-${item.id}`));
+    expect(field<HTMLInputElement>('input[name="title"]').value).toBe(item.title);
+    expect(previewTarget(`risk:${item.id}`).getAttribute('data-active')).toBe('true');
+  });
+
+  it('時間軸の定義を押すと、左の定義のカードへ移って編集を始める', async () => {
+    await renderScreen();
+    await flushPromises();
+    act(() => { previewTarget('time_horizons').click(); });
+    expect(document.querySelector('[data-testid="ssbj-time-horizon-form"]')).not.toBeNull();
+    expect(previewTarget('time_horizons').getAttribute('data-active')).toBe('true');
+  });
+
+  it('承認済みのレポートでは、押しても移るだけで編集は開かない', async () => {
+    vi.mocked(getSsbjReport).mockResolvedValue({ ...REPORT, review: { ...FICTIONAL_DRAFT_REVIEW, status: 'approved' } });
+    await renderScreen();
+    await flushPromises();
+    act(() => { previewTarget(`risk:${ITEMS[0].id}`).click(); });
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 });

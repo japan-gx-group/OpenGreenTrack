@@ -4,10 +4,15 @@
 // 受けたときだけ使う）。項目 ID の目印を付け、左で扱っている項目を目立たせ、編集中なら「編集中」と出す。
 // 項目のどこを押しても左へ移る。キーボードでは項目名のボタンで移る（押した click がこの枠まで伝わる）。
 // プレビューの文を選んでコピーしようとしている（文字を選択している）ときは、項目名のボタン以外を押しても移らない。
+// 直近の保存版から変わった項目（isChanged）は、ほかの項目と同じ印（SsbjPreviewTarget.client.tsx）で示す。
+// 文章の画面以外の右のプレビューでは、押すと文章の画面のその項目へ移る（移り先は呼び出し側の onSelect が決める）。
 
 import type { ReactNode } from 'react';
+import { cn } from 'cn';
 import type { SsbjItemId } from '../types';
 import { SSBJ_PREVIEW_ITEM_ATTRIBUTE } from '../utils/editorScroll';
+import { SSBJ_PREVIEW_KEYS, SSBJ_PREVIEW_TARGET_ATTRIBUTE } from '../utils/previewTarget';
+import { SsbjPreviewChangedLabel } from './SsbjPreviewTarget.client';
 
 interface SsbjPreviewNarrativeItemProps {
   itemId: SsbjItemId;
@@ -16,14 +21,20 @@ interface SsbjPreviewNarrativeItemProps {
   labelNote?: ReactNode;
   isActive: boolean;
   isEditing: boolean;
+  /** 直近の保存版から変わった項目か。 */
+  isChanged?: boolean;
   onSelect: (itemId: SsbjItemId) => void;
   children: ReactNode;
 }
 
-const itemClassName = (isActive: boolean): string =>
-  isActive
-    ? 'flex cursor-pointer flex-col gap-1 rounded-md bg-primary-light px-2 py-1 ring-2 ring-primary'
-    : 'flex cursor-pointer flex-col gap-1 rounded-md px-2 py-1 hover:bg-bg-subtle';
+const itemClassName = (isActive: boolean, isChanged: boolean): string =>
+  cn(
+    'flex cursor-pointer flex-col gap-1 rounded-md px-2 py-1',
+    isChanged && 'border-l-4 border-l-info bg-info-soft',
+    isActive && 'ring-2 ring-primary',
+    isActive && !isChanged && 'bg-primary-light',
+    !isActive && !isChanged && 'hover:bg-bg-subtle',
+  );
 
 const hasTextSelection = (): boolean => {
   const selection = typeof window === 'undefined' ? null : window.getSelection();
@@ -31,12 +42,12 @@ const hasTextSelection = (): boolean => {
 };
 
 export const SsbjPreviewNarrativeItem = ({
-  itemId, label, labelNote, isActive, isEditing, onSelect, children,
+  itemId, label, labelNote, isActive, isEditing, isChanged = false, onSelect, children,
 }: SsbjPreviewNarrativeItemProps) => (
   <div
-    {...{ [SSBJ_PREVIEW_ITEM_ATTRIBUTE]: itemId }}
+    {...{ [SSBJ_PREVIEW_ITEM_ATTRIBUTE]: itemId, [SSBJ_PREVIEW_TARGET_ATTRIBUTE]: SSBJ_PREVIEW_KEYS.narrative(itemId) }}
     data-active={isActive || undefined}
-    className={itemClassName(isActive)}
+    className={itemClassName(isActive, isChanged)}
     onClick={event => {
       const onButton = event.target instanceof Element && event.target.closest('button') !== null;
       if (!onButton && hasTextSelection()) return;
@@ -53,6 +64,7 @@ export const SsbjPreviewNarrativeItem = ({
         {label}
       </button>
       {isEditing && <span className="ml-2 text-xs font-semibold text-primary">編集中</span>}
+      {isChanged && <SsbjPreviewChangedLabel />}
       {labelNote}
     </h4>
     {children}

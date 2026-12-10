@@ -4,10 +4,12 @@
 // 2 画面エディタの右側で使うときだけ itemFocus を渡す。各項目に項目 ID の目印を付け、左で扱っている項目を目立たせ、
 // 項目を押す（キーボードでは項目名のボタン）と左のその入力カードへ移る（押せる表示は SsbjPreviewNarrativeItem.client.tsx）。
 // プレビュー画面・印刷ビュー・保存版の表示では渡さない（見た目は変わらない）。
+// changedKeys（直近の保存版から変わった項目のキー。utils/previewChanges.ts）も 2 画面エディタの右側だけが渡す。
 
 import type { SsbjItemId, SsbjNarrative, SsbjSectionId } from '../types';
 import { formatFieldValue, isAnswered } from '../utils/fieldValue';
 import { ssbjNarrativeEntriesOfSection } from '../utils/narrative';
+import { SSBJ_PREVIEW_KEYS } from '../utils/previewTarget';
 import { formatParagraphReference, ssbjItemLabel, ssbjRequirementsOfItem } from '../utils/requirementMaster';
 import { SsbjPreviewNarrativeItem } from './SsbjPreviewNarrativeItem.client';
 
@@ -26,11 +28,13 @@ export const SsbjPreviewNarratives = ({
   narratives,
   showInternalNotes,
   itemFocus,
+  changedKeys,
 }: {
   sectionId: SsbjSectionId;
   narratives: SsbjNarrative[] | undefined;
   showInternalNotes: boolean;
   itemFocus?: SsbjPreviewItemFocus;
+  changedKeys?: ReadonlySet<string>;
 }) => {
   if (narratives === undefined) {
     return <p className="m-0 text-sm text-text-muted">この版にはガバナンス・戦略等の文章が含まれていません。</p>;
@@ -75,6 +79,7 @@ export const SsbjPreviewNarratives = ({
             labelNote={referenceNote}
             isActive={itemFocus.activeItemId === entry.itemId}
             isEditing={itemFocus.editingItemIds.includes(entry.itemId)}
+            isChanged={changedKeys?.has(SSBJ_PREVIEW_KEYS.narrative(entry.itemId)) ?? false}
             onSelect={itemFocus.onSelect}
           >
             {body}

@@ -6,6 +6,7 @@
 // 前の本文が知らせなしに新しい文字で置き換わるため）。そのとき本文が保存されないことは欄の下で知らせる。
 // 状態と送信は useSsbjTimeHorizonForm が持ち、ここは表示と入力欄の描画だけを行う。
 // 未入力・未確認・非該当は状態のラベルで出し、空欄や「なし」にしない。内部メモは開示しないことを明示する。
+// カードの ID は、「機能を調べる」と右のプレビュー（utils/previewTarget.ts）から移ってくるときの目印にもなる。
 
 import { useId, type FormEvent } from 'react';
 import { Pencil } from 'lucide-react';

@@ -5,6 +5,7 @@
 // 読込は useSsbjReport、編集フォームは useSsbjReportForm、保存版の作成は useSsbjVersionSave、
 // 状態の変更（レビュー依頼・承認・差戻し）は SsbjReportStatusCard が持ち、ここは組み立てるだけ。
 // 承認済みの間は基本情報を編集させない（DB も変更を止める）。
+// 2 画面エディタの右のプレビューで基本情報を押して移ってきたときは、読み込み後に基本情報まで動かす（useSsbjHashTarget）。
 
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
@@ -15,6 +16,7 @@ import { Card } from '@/components/ui/card';
 import { LoadingIndicator } from '@/components/ui/PageLoading';
 import { Toast } from '@/components/ui/Toast.client';
 import { useToast } from '@/hooks/useToast';
+import { useSsbjHashTarget } from '../hooks/useSsbjHashTarget';
 import { useSsbjReport } from '../hooks/useSsbjReport';
 import { useSsbjReportForm } from '../hooks/useSsbjReportForm';
 import { useSsbjVersionSave } from '../hooks/useSsbjVersionSave';
@@ -71,6 +73,7 @@ export const SsbjReportDetail = ({ reportId }: { reportId: string }) => {
   };
 
   const versionSave = useSsbjVersionSave(reportId);
+  useSsbjHashTarget(!isLoading && report !== null);
 
   // 依頼の前の点検表は、作成中のレポートで依頼できる人（入力担当か管理者）にだけ出す。数は画面の上のタブと同じ値を使う。
   const showChecklist = !!report && report.review.status === 'draft' && canEditSsbj(myRole.role) && !!overview?.workingAccess;

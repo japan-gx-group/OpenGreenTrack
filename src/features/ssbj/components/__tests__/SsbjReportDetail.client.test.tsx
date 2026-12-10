@@ -124,6 +124,8 @@ describe('SsbjReportDetail', () => {
       dt => dt.textContent === '参照する基準の版',
     );
     expect(standardVersionRow?.nextElementSibling?.textContent).toBe('未入力');
+    // 2 画面エディタの右のプレビューで基本情報を押して移ってくる先の目印。
+    expect(container.querySelector('#ssbj-basic-info')?.textContent).toContain('参照する基準の版');
   });
 
   it('閲覧者が詳細に戻った場合も、プレビューと保存履歴と出力だけを移動先に表示する', async () => {

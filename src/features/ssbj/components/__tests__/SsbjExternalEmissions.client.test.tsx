@@ -3,7 +3,7 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { click, render, setInputValue, type RenderResult } from '@/lib/testing/render';
 import {
-  FICTIONAL_DRAFT_REVIEW, fictionalEvidence, fictionalExternalEmissions, fictionalReportBasicInfo,
+  FICTIONAL_DRAFT_REVIEW, fictionalEvidence, fictionalExternalEmissions, fictionalReportBasicInfo, fictionalSnapshot,
 } from '../../__fixtures__/fictionalReport';
 
 // 外部算定値の画面: 一覧（区分・ガス・排出量・出典・根拠・確認）、必須項目の確認、保存、二重計上の理由の表示、
@@ -16,6 +16,13 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 };
 
+// 右のプレビューから別の画面へ移る（router.push）ため、App Router の外で描くテストでは移動だけを差し替える。
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
+// 右のプレビューの土台（作業中の内容）。読めないときはプレビューにエラーを出すだけなので、使うテストでだけ値を返す。
+vi.mock('../../services/previewService', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../services/previewService')>()),
+  getSsbjWorkingPreview: vi.fn(),
+}));
 vi.mock('../../services/reportService', async importOriginal => ({
   ...(await importOriginal<typeof import('../../services/reportService')>()),
   getSsbjReport: vi.fn(),
@@ -40,10 +47,11 @@ vi.mock('../../services/memberRoleService', async importOriginal => ({
 
 import { listSsbjEvidence } from '../../services/evidenceService';
 import {
-  createSsbjExternalEmission, deleteSsbjExternalEmission, listSsbjExternalEmissions,
+  createSsbjExternalEmission, deleteSsbjExternalEmission, listSsbjExternalEmissions, updateSsbjExternalEmission,
 } from '../../services/externalEmissionService';
 import { getMySsbjRole } from '../../services/memberRoleService';
 import { listSsbjMembers } from '../../services/memberService';
+import { getSsbjWorkingPreview } from '../../services/previewService';
 import { getSsbjReport } from '../../services/reportService';
 import { SsbjExternalEmissions } from '../SsbjExternalEmissions.client';
 import type { SsbjExternalEmission } from '../../types';
@@ -78,6 +86,7 @@ const setTextarea = (id: string, value: string) => {
 };
 
 beforeEach(() => {
+  vi.mocked(getSsbjWorkingPreview).mockRejectedValue(new Error('プレビューの取得に失敗しました'));
   vi.mocked(getSsbjReport).mockResolvedValue(report);
   vi.mocked(listSsbjEvidence).mockResolvedValue(fictionalEvidence);
   vi.mocked(listSsbjExternalEmissions).mockResolvedValue([emission]);
@@ -187,5 +196,55 @@ describe('SsbjExternalEmissions（タブの説明と試行版の注記）', () =
     expect(intro?.textContent).toContain('OGT で算定できない排出量');
     // 二重計上の説明は、説明の下（一覧の頭）に残す。
     expect(document.body.textContent).toContain('二重に計上しないよう登録できません');
+  });
+});
+
+describe('SsbjExternalEmissions（保存の知らせ・右のプレビューで押す）', () => {
+  it('登録・保存・削除が終わったら、トーストで知らせる', async () => {
+    vi.mocked(updateSsbjExternalEmission).mockImplementation(async (id, input) => ({ ...emission, ...input, id }));
+    vi.mocked(deleteSsbjExternalEmission).mockResolvedValue();
+    const { container } = await open();
+    await act(async () => { click(button('編集', container.querySelector<HTMLElement>('[data-testid="ssbj-external-emission"]')!)); });
+    await act(async () => { click(button('保存する')); });
+    await settle();
+    expect(updateSsbjExternalEmission).toHaveBeenCalled();
+    expect(document.body.textContent).toContain('外部算定値を保存しました');
+
+    await act(async () => { click(button('削除', container.querySelector<HTMLElement>('[data-testid="ssbj-external-emission"]')!)); });
+    await act(async () => { click(button('削除する')); });
+    await settle();
+    expect(document.body.textContent).toContain('外部算定値を削除しました');
+  });
+
+  it('新しく登録したら「外部算定値を登録しました」と知らせる', async () => {
+    vi.mocked(createSsbjExternalEmission).mockImplementation(async (_report, input) => ({ ...emission, ...input, id: 'new-emission' }));
+    await open();
+    await act(async () => { click(button('外部算定値を追加')); });
+    setSelect('external-scope', '1');
+    await act(async () => { click(document.querySelector<HTMLElement>('[role="dialog"] [aria-label="SF6"]')!); });
+    setInputValue(document.querySelector<HTMLInputElement>('#external-value')!, '5');
+    setInputValue(document.querySelector<HTMLInputElement>('#external-calculated-by')!, '子会社 A');
+    setTextarea('external-method', '使用量×係数');
+    setSelect('external-evidence', fictionalEvidence[0].id);
+    setSelect('external-confirmed-by', '5b1f0000-0000-4000-8000-000000000005');
+    await act(async () => { click(button('保存する')); });
+    await settle();
+    expect(createSsbjExternalEmission).toHaveBeenCalled();
+    expect(document.body.textContent).toContain('外部算定値を登録しました');
+  });
+
+  it('右のプレビューで外部算定値の行を押すと、左のその行へ移って編集のダイアログを開く', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    vi.mocked(getSsbjWorkingPreview).mockResolvedValue({ kind: 'working', draftRevision: 1, snapshot: fictionalSnapshot });
+    try {
+      await open();
+      const row = document.querySelector<HTMLElement>(`aside [data-ssbj-preview-target="external:${emission.id}"]`)!;
+      await act(async () => { row.click(); });
+      expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts[0]).toBe(document.getElementById(`ssbj-target-external-${emission.id}`));
+      expect(document.querySelector<HTMLInputElement>('#external-calculated-by')?.value).toBe(emission.calculatedBy);
+      expect(document.querySelector(`aside [data-ssbj-preview-target="external:${emission.id}"]`)?.getAttribute('data-active')).toBe('true');
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
   });
 });

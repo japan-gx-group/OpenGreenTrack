@@ -5,6 +5,9 @@
 // アプリが選んだ項目から決める（利用者に識別子を入力させない。画面にも項目 ID を出さない）。保存の形と検証は変えていない。
 // 以前に識別子を手で入れた、要求項目マスターに無い項目の根拠は、編集するときに「（一覧に無い項目）」として選べるように残す
 // （勝手に書き換えない）。新しく選べるのはマスターの項目だけ。
+// 登録・保存・削除が終わったら、トーストで知らせる。
+// 右のプレビューで根拠文書を押すと、左のその行へ移り、編集できれば編集のダイアログを開く。
+// ほかの画面の右のプレビューから移ってきたときは、読み込み後にその行まで動かす（useSsbjHashTarget）。
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, FileCheck2, FileSearch, Pencil, Plus, Trash2 } from 'lucide-react';
@@ -17,23 +20,28 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { LoadingIndicator } from '@/components/ui/PageLoading';
+import { Toast } from '@/components/ui/Toast.client';
+import { useToast } from '@/hooks/useToast';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { formatDateTime } from '@/lib/datetime';
 import { useSsbjEvidence } from '../hooks/useSsbjEvidence';
 import { useSsbjFileHash } from '../hooks/useSsbjFileHash';
+import { useSsbjHashTarget } from '../hooks/useSsbjHashTarget';
 import { useSsbjReport } from '../hooks/useSsbjReport';
 import { createSsbjEvidence, deleteSsbjEvidence, updateSsbjEvidence } from '../services/evidenceService';
 import {
   SSBJ_FIELD_STATES, SSBJ_SECTION_IDS, SSBJ_SECTION_LABELS,
   type SsbjEvidence, type SsbjFieldState, type SsbjSectionId,
 } from '../types';
+import { revealSsbjAnchor } from '../utils/editorScroll';
 import { formatFieldValue, SSBJ_FIELD_STATE_LABELS } from '../utils/fieldValue';
 import {
   EMPTY_SSBJ_EVIDENCE_FORM, normalizeSsbjEvidenceInput, toSsbjEvidenceFormValues,
   validateSsbjEvidenceInput, type SsbjEvidenceFormValues,
 } from '../utils/evidence';
 import { isSsbjItemId } from '../utils/ids';
+import { SSBJ_PREVIEW_KEYS, ssbjPreviewAnchorId } from '../utils/previewTarget';
 import { findSsbjNarrativeItem, ssbjNarrativeItemsOfSection } from '../utils/requirementMaster';
 import { formatLinkTargetWithLabel } from '../utils/riskOpportunity';
 import { SsbjTabIntro } from './SsbjTabIntro';
@@ -53,6 +61,7 @@ const Detail = ({ label, value, mono = false }: { label: string; value: string |
 );
 
 export const SsbjEvidencePage = ({ reportId }: { reportId: string }) => {
+  const { toast, showToast } = useToast();
   const { report, isLoading: isReportLoading, errorMessage: reportError, isNotFound } = useSsbjReport(reportId);
   // 承認済みか、SSBJ のロールが入力担当でも管理者でもなければ、編集の操作を出さない（DB も止める）。
   const myRole = useSsbjMyRole();
@@ -91,6 +100,7 @@ export const SsbjEvidencePage = ({ reportId }: { reportId: string }) => {
         : await updateSsbjEvidence(editing.id, input);
       list.upsert(saved);
       setEditing(null);
+      showToast(editing === 'new' ? '根拠文書を登録しました' : '根拠文書を保存しました', 'success');
     } catch (error) {
       setFormError(error instanceof Error ? error.message : '根拠文書の保存に失敗しました');
     } finally {
@@ -106,11 +116,22 @@ export const SsbjEvidencePage = ({ reportId }: { reportId: string }) => {
       await deleteSsbjEvidence(deleting.id);
       list.remove(deleting.id);
       setDeleting(null);
+      showToast('根拠文書を削除しました', 'success');
     } catch (error) {
       setDeleteError(error instanceof Error ? error.message : '根拠文書の削除に失敗しました');
     } finally {
       setIsDeleting(false);
     }
+  };
+
+  useSsbjHashTarget(!isReportLoading && report !== null && !list.isLoading && !list.errorMessage);
+
+  // 右のプレビューで押した根拠文書へ移り、編集できれば編集のダイアログを開く（閲覧だけのロール・承認済みは移るだけ）。
+  const selectFromPreview = (key: string) => {
+    if (!report) return;
+    revealSsbjAnchor(ssbjPreviewAnchorId(key));
+    const item = list.items.find(candidate => SSBJ_PREVIEW_KEYS.evidence(candidate.id) === key);
+    if (item && !isSsbjReadOnly(report.review, myRole.role)) openForm(item);
   };
 
   // 項目 ID は `章.項目`。章だけ選んで項目をまだ選んでいない間は `章.`（項目は空）にしておく。
@@ -131,6 +152,7 @@ export const SsbjEvidencePage = ({ reportId }: { reportId: string }) => {
           ? <Button type="button" onClick={() => openForm('new')}><Plus size={16} />根拠文書を追加</Button>
           : null}
       />
+      <Toast toast={toast} />
       <div className="flex flex-col gap-4">
         <Link href={`/ssbj/${encodeURIComponent(reportId)}`} className="inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline">
           <ArrowLeft size={16} /> レポート詳細へ戻る
@@ -147,13 +169,19 @@ export const SsbjEvidencePage = ({ reportId }: { reportId: string }) => {
             <p className="text-lg font-bold text-text-muted">SSBJレポートが見つかりません</p>
           </Card>
         ) : report && !list.errorMessage ? (
-          <SsbjEditorLayout report={report} overrides={{ evidence: list.items }}>
+          <SsbjEditorLayout
+            report={report}
+            overrides={{ evidence: list.items }}
+            screen="evidence"
+            onSelectTarget={selectFromPreview}
+            activeTargetKey={editing && editing !== 'new' ? SSBJ_PREVIEW_KEYS.evidence(editing.id) : null}
+          >
             <Card id="ssbj-evidence-list">
               <h2 className="mb-4 text-base font-bold">登録済みの根拠文書（{list.items.length}件）</h2>
               {list.items.length === 0 ? <p className="text-sm text-text-muted">根拠文書はまだ登録されていません。</p> : (
                 <ul className="flex flex-col gap-3">
                   {list.items.map(item => (
-                    <li key={item.id} className="rounded-lg border border-border p-4">
+                    <li key={item.id} id={ssbjPreviewAnchorId(SSBJ_PREVIEW_KEYS.evidence(item.id))} className="rounded-lg border border-border p-4">
                       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
                         <div><p className="text-xs text-text-muted">{formatLinkTargetWithLabel(item.itemId)} · 資料名（内部記録）</p><h3 className="text-sm font-bold">{item.documentTitle}</h3></div>
                         <div className="flex flex-wrap gap-2">

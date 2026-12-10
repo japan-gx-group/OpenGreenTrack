@@ -13,8 +13,12 @@
 // （スマホの幅では残さない。左上のメニューのボタンと重なり、画面の高さを取りすぎるため）。
 // 該当性・重要性の選択欄は、値（「重要性あり」など）が切れずに読める幅にする。
 // 要求 ID（`REQ-…`）は画面にも読み上げにも出さない。要求は名前と項番号（「一般基準 9(1)」など）で見分ける（要求 ID は出力にだけ残す）。
+// 保存したら（詳細・一覧の選択・まとめて付ける）、トーストで知らせる。
+// 右のプレビューで判断の行を押すと、左のその要求の行へ移り、編集できれば「詳細」を開く（絞り込みで隠れていれば絞り込みを外す）。
+// ほかの画面の右のプレビューから移ってきたときは、読み込み後にその要求の行まで動かす（useSsbjHashTarget）。
 
 import { useState, type FormEvent, type KeyboardEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { Checkbox } from '@/components/ui/checkbox';
 import Link from 'next/link';
 import { ArrowLeft, FileCheck2, Pencil } from 'lucide-react';
@@ -24,8 +28,11 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { LoadingIndicator } from '@/components/ui/PageLoading';
+import { Toast } from '@/components/ui/Toast.client';
+import { useToast } from '@/hooks/useToast';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { useSsbjHashTarget } from '../hooks/useSsbjHashTarget';
 import { useSsbjJudgementForm } from '../hooks/useSsbjJudgementForm';
 import { useSsbjJudgements } from '../hooks/useSsbjJudgements';
 import { useSsbjJudgementSelection, type SsbjJudgementSelection } from '../hooks/useSsbjJudgementSelection';
@@ -43,6 +50,7 @@ import {
   type SsbjRequirementId,
   type SsbjRiskOpportunity,
 } from '../types';
+import { revealSsbjAnchor } from '../utils/editorScroll';
 import { formatFieldValue, isAnswered } from '../utils/fieldValue';
 import {
   SSBJ_APPLICABILITY_LABELS,
@@ -63,6 +71,7 @@ import {
   type SsbjJudgementQuickChange,
   type SsbjJudgementStatus,
 } from '../utils/judgement';
+import { SSBJ_PREVIEW_KEYS, ssbjPreviewAnchorId } from '../utils/previewTarget';
 import {
   SSBJ_UNKNOWN_REQUIREMENT_LABEL,
   findSsbjRequirement,
@@ -147,7 +156,11 @@ const JudgementRow = ({ entry, risks, onQuickChange, onEdit, selection }: Judgem
   };
 
   return (
-    <TableRow data-testid="ssbj-judgement-row" data-requirement-id={judgement.requirementId}>
+    <TableRow
+      id={ssbjPreviewAnchorId(SSBJ_PREVIEW_KEYS.judgement(judgement.requirementId))}
+      data-testid="ssbj-judgement-row"
+      data-requirement-id={judgement.requirementId}
+    >
       {selection && (
         <TableCell className="w-8">
           {canQuickEdit && (
@@ -289,6 +302,7 @@ const FILTER_LABELS: Record<StatusFilter, string> = {
 };
 
 export const SsbjJudgements = ({ reportId }: { reportId: string }) => {
+  const { toast, showToast } = useToast();
   const { report, isLoading: reportLoading, errorMessage: reportError, isNotFound } = useSsbjReport(reportId);
   // 承認済みか、SSBJ のロールが入力担当でも管理者でもなければ、編集の操作を出さない（DB も止める）。
   const myRole = useSsbjMyRole();
@@ -302,6 +316,7 @@ export const SsbjJudgements = ({ reportId }: { reportId: string }) => {
   const form = useSsbjJudgementForm(async (judgement: SsbjJudgement) => {
     if (!report) return;
     replace(await saveSsbjJudgement(report, judgement));
+    showToast('判断を保存しました', 'success');
   });
 
   const entries = ssbjJudgementEntries(judgements);
@@ -376,7 +391,14 @@ export const SsbjJudgements = ({ reportId }: { reportId: string }) => {
       }
     }
     selection.clear(result.saved);
+    if (result.saved.length > 0) showToast(`${result.saved.length} 件に判断を付けました`, 'success');
     return result;
+  };
+
+  // 一覧の 1 行の選択（保存できたら知らせる。まとめて付けるときは、最後に件数で 1 回だけ知らせる）。
+  const quickChangeRow = async (entry: SsbjJudgementEntry, change: SsbjJudgementQuickChange) => {
+    await quickChange(entry, change);
+    showToast('判断を保存しました', 'success');
   };
 
   // 保存して、表示中の一覧で次の未判断・要確認の要求を開く（次が無ければ閉じる）。
@@ -403,12 +425,25 @@ export const SsbjJudgements = ({ reportId }: { reportId: string }) => {
     : undefined;
   const isDialogDirty = !!editingEntry && isSsbjJudgementFormDirty(editingEntry.judgement, form.values);
   const leaveGuard = useUnsavedChangesGuard(isDialogDirty);
+  useSsbjHashTarget(!reportLoading && !judgementsLoading && report !== null && !judgementsError);
+
+  // 右のプレビューで押した要求の行へ移り、編集できれば「詳細」を開く（閲覧だけのロール・承認済みは移るだけ）。
+  // 絞り込みで隠れている要求なら、絞り込みを外して行を描いてから移る。
+  const selectFromPreview = (key: string) => {
+    if (!report) return;
+    const entry = entries.find(candidate => SSBJ_PREVIEW_KEYS.judgement(candidate.judgement.requirementId) === key);
+    if (!entry) return;
+    if (!matchesFilter(filter)(entry)) flushSync(() => changeFilter('all'));
+    revealSsbjAnchor(ssbjPreviewAnchorId(key));
+    if (!isSsbjReadOnly(report.review, myRole.role) && entry.requirement) openEdit(entry);
+  };
 
   return (
     // 中の sticky（件数・絞り込み・まとめての帯、右側のプレビュー）が画面に付いてくるよう、.page-content の overflow は
     // レイアウト（app/(app)/ssbj/[reportId]/layout.tsx）がレポートの中の全画面でまとめて戻す。
     <div className="page-content gt-scroll relative">
       <PageHeading title="該当性・重要性の判断" description={report?.title ?? 'SSBJレポート'} showFiscalYear={false} primaryAction={null} />
+      <Toast toast={toast} />
       <div className="flex flex-col gap-4">
         <Link
           href={`/ssbj/${encodeURIComponent(reportId)}`}
@@ -441,7 +476,9 @@ export const SsbjJudgements = ({ reportId }: { reportId: string }) => {
             report={report}
             overrides={{ judgements: previewJudgements }}
             hasUnsavedDrafts={draftJudgement !== null}
-            defaultPanelOpen={false}
+            screen="judgements"
+            onSelectTarget={selectFromPreview}
+            activeTargetKey={draftJudgement ? SSBJ_PREVIEW_KEYS.judgement(draftJudgement.requirementId) : null}
           >
             <Card className="flex flex-col gap-3">
               <p className="m-0 text-sm text-text-muted">
@@ -499,7 +536,7 @@ export const SsbjJudgements = ({ reportId }: { reportId: string }) => {
                     title={group.title}
                     entries={group.entries}
                     risksByRequirement={risksByRequirement}
-                    onQuickChange={isSsbjReadOnly(report.review, myRole.role) ? undefined : quickChange}
+                    onQuickChange={isSsbjReadOnly(report.review, myRole.role) ? undefined : quickChangeRow}
                     onEdit={isSsbjReadOnly(report.review, myRole.role) ? undefined : openEdit}
                     selection={isSsbjReadOnly(report.review, myRole.role) ? undefined : selection}
                   />

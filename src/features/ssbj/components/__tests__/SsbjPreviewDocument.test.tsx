@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
-import { render, type RenderResult } from '@/lib/testing/render';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { click, keyDown, render, type RenderResult } from '@/lib/testing/render';
 import {
+  fictionalEvidence,
   fictionalExternalEmissions,
   fictionalRisksOpportunities,
   fictionalSnapshot,
@@ -14,6 +15,7 @@ import { fictionalDisclosedTexts, fictionalGhgValues, fictionalInternalTexts } f
 import type { SsbjPreviewSource } from '../../services/previewService';
 import type { SsbjReportSnapshotV1 } from '../../types';
 import { formatDecimalForDisplay } from '../../utils/decimal';
+import { ogtValueKey } from '../../utils/ogtValue';
 import { SsbjPreviewDocument } from '../SsbjPreviewDocument';
 
 let rendered: RenderResult | null = null;
@@ -308,6 +310,10 @@ describe('SsbjPreviewDocument（2 画面エディタの項目の目印）', () =
     rendered = render(<SsbjPreviewDocument source={saved} showInternalNotes={false} />);
     expect(rendered.container.querySelector('[data-ssbj-item-id]')).toBeNull();
     expect(rendered.container.querySelector('button')).toBeNull();
+    // 変わった項目の印・押せる項目（interaction）も出さない。
+    expect(rendered.container.querySelector('[data-ssbj-preview-target]')).toBeNull();
+    expect(rendered.container.querySelector('[role="button"]')).toBeNull();
+    expect(text()).not.toContain('保存版から変更');
   });
 
   it('itemFocus を渡すと、文章の各項目に項目 ID の目印を付け、扱っている項目だけを目立たせる', () => {
@@ -322,5 +328,80 @@ describe('SsbjPreviewDocument（2 画面エディタの項目の目印）', () =
     const active = Array.from(rendered.container.querySelectorAll('[data-ssbj-item-id][data-active]'));
     expect(active.map(element => element.getAttribute('data-ssbj-item-id'))).toEqual(['governance.oversight_body']);
     expect(active[0].querySelector('button')?.getAttribute('aria-current')).toBe('true');
+  });
+});
+
+describe('SsbjPreviewDocument（2 画面エディタの右側: 変わった項目の印・押せる項目）', () => {
+  const RISK = fictionalRisksOpportunities[0];
+  const EXTERNAL = fictionalExternalEmissions[0];
+  const marked = (element: Element | null | undefined) => element?.querySelector('[data-testid="ssbj-preview-changed"]') !== null;
+  const targetOf = (key: string) => rendered!.container.querySelector<HTMLElement>(`[data-ssbj-preview-target="${key}"]`);
+
+  it('変わった項目にだけ「保存版から変更」と青の面・左の線を出し、表の行は行の背景で示す', () => {
+    const scope1 = fictionalSnapshot.sections.ghg!.values.find(value => value.scope === 1)!;
+    const changedKeys = new Set([
+      `risk:${RISK.id}`, `external:${EXTERNAL.id}`, 'judgement:REQ-CLM-020', 'ghg', `ghg:${ogtValueKey(scope1)}`, 'time_horizons',
+    ]);
+    rendered = render(
+      <SsbjPreviewDocument
+        source={working()}
+        showInternalNotes={false}
+        interaction={{ changedKeys, activeKey: null, onSelect: () => {} }}
+      />,
+    );
+    const risk = targetOf(`risk:${RISK.id}`)!;
+    expect(marked(risk)).toBe(true);
+    expect(risk.className).toContain('bg-info-soft');
+    expect(risk.className).toContain('border-l-info');
+    const otherRisk = targetOf(`risk:${fictionalRisksOpportunities[1].id}`)!;
+    expect(marked(otherRisk)).toBe(false);
+    expect(otherRisk.className).not.toContain('bg-info-soft');
+
+    const external = targetOf(`external:${EXTERNAL.id}`)!;
+    expect(external.tagName).toBe('TR');
+    expect(external.className).toContain('bg-info-soft');
+    expect(marked(external)).toBe(true);
+    expect(marked(targetOf('judgement:REQ-CLM-020'))).toBe(true);
+    expect(marked(targetOf('judgement:REQ-GEN-001'))).toBe(false);
+    expect(targetOf('time_horizons')?.className).toContain('bg-info-soft');
+
+    // GHG は変わった行の背景と、欄の見出しの印で示す（欄全体は青くしない）。
+    const ghgRows = Array.from(targetOf('ghg')!.querySelectorAll('tbody tr'));
+    expect(ghgRows.filter(row => row.className.includes('bg-info-soft')).map(row => row.textContent?.split('t-CO2e')[0]))
+      .toEqual([expect.stringContaining('Scope 1')]);
+    expect(targetOf('ghg')!.className).not.toContain('bg-info-soft');
+    const ghgHeading = Array.from(rendered.container.querySelectorAll('h3')).find(heading => heading.textContent?.startsWith('温室効果ガス排出'));
+    expect(marked(ghgHeading)).toBe(true);
+    expect(marked(targetOf('reduction_target'))).toBe(false);
+  });
+
+  it('全部の項目に押せる目印を付け、押す（Enter でも）とその項目のキーを渡す', () => {
+    const onSelect = vi.fn();
+    rendered = render(
+      <SsbjPreviewDocument source={working()} showInternalNotes={false} interaction={{ changedKeys: new Set(), activeKey: null, onSelect }} />,
+    );
+    const keys = Array.from(rendered.container.querySelectorAll('[data-ssbj-preview-target]'))
+      .map(element => element.getAttribute('data-ssbj-preview-target'));
+    expect(keys).toEqual(expect.arrayContaining([
+      'report', 'narrative:governance.oversight_body', `risk:${RISK.id}`, 'time_horizons', 'ghg', 'reduction_target',
+      `external:${EXTERNAL.id}`, 'judgement:REQ-CLM-020', `evidence:${fictionalEvidence[0].id}`,
+    ]));
+    click(targetOf(`risk:${RISK.id}`)!);
+    keyDown(targetOf('reduction_target')!, 'Enter');
+    click(rendered.container.querySelector('[data-ssbj-item-id="governance.oversight_body"] button')!);
+    expect(onSelect.mock.calls).toEqual([[`risk:${RISK.id}`], ['reduction_target'], ['narrative:governance.oversight_body']]);
+  });
+
+  it('項目の中のリンク（業種の産業別ガイダンス）を押したときは、項目へは移らない', () => {
+    const onSelect = vi.fn();
+    const snapshot = { ...fictionalSnapshot, report: { ...fictionalSnapshot.report, industryCode: 'RT-IG' } };
+    rendered = render(
+      <SsbjPreviewDocument source={working(snapshot)} showInternalNotes={false} interaction={{ changedKeys: new Set(), activeKey: null, onSelect }} />,
+    );
+    const link = targetOf('report')!.querySelector('a');
+    expect(link).not.toBeNull();
+    link!.addEventListener('click', event => event.preventDefault());
+    click(link!);
+    expect(onSelect).not.toHaveBeenCalled();
   });
 });
