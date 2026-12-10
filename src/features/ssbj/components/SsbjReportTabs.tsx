@@ -1,7 +1,9 @@
 // レポートの中の画面を移るタブ（表示のみ）。どの画面からも 1 回で移れるようにする。
 // 入力の画面のタブには、進み具合の数（「14/20」など）と細いバーを添える（数え方は utils/reportProgress.ts）。
 // 今いる画面を強調し、aria-current="page" を付ける。狭い幅では横にスクロールする。
+// 右端には aside（「機能を調べる」など）を置ける。狭い幅でタブを横にスクロールしても、右端に残す。
 
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { cn } from 'cn';
 import { ssbjReportPath, ssbjReportTabs } from '../utils/reportContents';
@@ -16,9 +18,11 @@ interface SsbjReportTabsProps {
   workingAccess: boolean;
   /** 進み具合（読み込み中・閲覧者は null。数を出さない）。 */
   progress: SsbjReportProgress | null;
+  /** タブの行の右端に置くもの（「機能を調べる」など）。 */
+  aside?: ReactNode;
 }
 
-export const SsbjReportTabs = ({ reportId, current, workingAccess, progress }: SsbjReportTabsProps) => (
+export const SsbjReportTabs = ({ reportId, current, workingAccess, progress, aside }: SsbjReportTabsProps) => (
   <nav aria-label="レポートの中の画面" data-testid="ssbj-report-tabs" className="overflow-x-auto">
     <ul className="m-0 flex min-w-max list-none gap-1 border-b border-border p-0">
       {ssbjReportTabs(workingAccess).map(tab => {
@@ -45,6 +49,7 @@ export const SsbjReportTabs = ({ reportId, current, workingAccess, progress }: S
           </li>
         );
       })}
+      {aside && <li className="sticky right-0 ml-auto flex items-center bg-bg-main pb-1 pl-2">{aside}</li>}
     </ul>
   </nav>
 );

@@ -32,7 +32,7 @@ import { SsbjEditorLayout } from './SsbjEditorLayout.client';
 import { SsbjExternalEmissionDialog } from './SsbjExternalEmissionDialog.client';
 import { SsbjLockedNotice } from './SsbjLockedNotice';
 import { SsbjRoleNotice } from './SsbjRoleNotice';
-import { SsbjTrialNotice } from './SsbjTrialNotice';
+import { SsbjTabIntro } from './SsbjTabIntro';
 
 const Detail = ({ label, value }: { label: string; value: string }) => (
   <div className="flex flex-col gap-1 sm:flex-row sm:gap-4">
@@ -108,7 +108,7 @@ export const SsbjExternalEmissions = ({ reportId }: { reportId: string }) => {
         <Link href={`/ssbj/${encodeURIComponent(reportId)}`} className="inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline">
           <ArrowLeft size={16} /> レポート詳細へ戻る
         </Link>
-        <SsbjTrialNotice />
+        <SsbjTabIntro path="external" />
         {report && <SsbjLockedNotice report={report} />}
         {report && <SsbjRoleNotice role={myRole.role} isLoading={myRole.isLoading} />}
         {errorMessage && <p role="alert" className="rounded-md bg-danger-light px-4 py-3 text-sm text-danger">{errorMessage}</p>}
@@ -121,9 +121,8 @@ export const SsbjExternalEmissions = ({ reportId }: { reportId: string }) => {
           </Card>
         ) : report && !list.errorMessage ? (
           <SsbjEditorLayout report={report} overrides={{ external_emissions: previewItems }}>
-            <Card>
+            <Card id="ssbj-external-list">
               <p className="m-0 mb-3 text-sm text-text-muted">
-                OGT で算定できない排出量（CO2 以外のガス、対応していない排出源、子会社から届いた値など）を、出典と確認者を付けてレポートに使います。
                 OGT の採用値で同じ区分（Scope 2 は同じ基準）の値が算定済みの CO2 と、同じ区分・基準で同じガスの外部算定値は、二重に計上しないよう登録できません。Scope 2 は基準（ロケーション基準・マーケット基準）ごとの値で、OGT の基準の区別のない値とは足し合わせません。
               </p>
               {!readOnly && evidence.items.length === 0 && (

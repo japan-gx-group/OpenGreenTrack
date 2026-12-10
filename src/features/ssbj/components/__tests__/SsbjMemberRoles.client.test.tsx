@@ -151,3 +151,10 @@ describe('SsbjMemberRoles', () => {
     expect(log?.textContent).toContain('確認 三郎 を承認担当にした（割り当て）');
   });
 });
+
+describe('SsbjMemberRoles（試行版の注記）', () => {
+  it('試行版の注記は、一覧・概要・プレビューだけに出し、権限の画面には出さない', async () => {
+    await renderScreen();
+    expect(document.body.textContent).not.toContain('SSBJレポートは社内確認用の試行版です');
+  });
+});

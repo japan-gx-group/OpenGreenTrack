@@ -20,7 +20,7 @@ export const SsbjVersionSaveCard = ({
   disabled,
   onSave,
 }: SsbjVersionSaveCardProps) => (
-  <Card>
+  <Card id="ssbj-version-save">
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-0 flex-1">
         <h2 className="m-0 text-base font-bold">保存版の作成</h2>

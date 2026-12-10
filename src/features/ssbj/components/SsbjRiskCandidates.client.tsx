@@ -155,7 +155,7 @@ export const SsbjRiskCandidates = ({ reportId, industryCode, decisions, ...rest 
   );
 
   return (
-    <Card data-testid="ssbj-risk-candidates">
+    <Card id="ssbj-risk-candidates" data-testid="ssbj-risk-candidates">
       <h2 className="m-0 mb-2 text-base font-bold">業種から出したリスク・機会の候補（試行版）</h2>
       <p role="note" className="m-0 mb-3 text-xs text-text-muted">
         候補は検討の出発点です。採用・除外しても、リスク・機会の内容や該当性・重要性は確定しません

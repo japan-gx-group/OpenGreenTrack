@@ -29,6 +29,7 @@ import { useSsbjVersionSummaries } from '../hooks/useSsbjVersionSummaries';
 import { canViewSsbjWorking } from '../utils/memberRole';
 import { formatPreviewSelection, parsePreviewSelection, type SsbjPreviewSelection } from '../utils/preview';
 import { SsbjPreviewDocument } from './SsbjPreviewDocument';
+import { SsbjTabIntro } from './SsbjTabIntro';
 import { SsbjTrialNotice } from './SsbjTrialNotice';
 
 export const SsbjPreview = ({ reportId, initialSource = null }: { reportId: string; initialSource?: string | null }) => {
@@ -66,6 +67,7 @@ export const SsbjPreview = ({ reportId, initialSource = null }: { reportId: stri
         primaryAction={report ? (
           <Button asChild variant="outline">
             <Link
+              id="ssbj-preview-print"
               href={printHref}
               target="_blank"
               rel="noopener noreferrer"
@@ -84,6 +86,7 @@ export const SsbjPreview = ({ reportId, initialSource = null }: { reportId: stri
           <ArrowLeft size={16} /> レポート詳細へ戻る
         </Link>
         <SsbjTrialNotice />
+        <SsbjTabIntro path="preview" />
         {errorMessage && (
           <div role="alert" className="rounded-md bg-danger-light px-4 py-3 text-sm text-danger">{errorMessage}</div>
         )}
@@ -99,7 +102,7 @@ export const SsbjPreview = ({ reportId, initialSource = null }: { reportId: stri
           </Card>
         ) : report ? (
           <>
-            <Card>
+            <Card id="ssbj-preview-options">
               <div className="flex flex-wrap items-end gap-4">
                 <div className="flex min-w-64 flex-col gap-1">
                   <Label htmlFor="ssbj-preview-source">表示する内容</Label>

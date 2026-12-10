@@ -108,7 +108,7 @@ const LinkEditor = ({ form, idPrefix }: { form: SsbjRiskOpportunityFormControlle
         </div>
         <div className="flex min-w-48 flex-1 flex-col gap-1">
           <Label htmlFor={`${idPrefix}-link-item`} className="text-xs">
-            項目（要求項目マスターから選ぶ）
+            項目（開示要求の一覧から選ぶ）
           </Label>
           <select
             id={`${idPrefix}-link-item`}

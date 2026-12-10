@@ -66,7 +66,7 @@ export const normalizeSsbjNarrativeInput = (values: SsbjNarrativeFormValues): Ss
 export const validateSsbjNarrativeInput = (itemId: string, input: SsbjDisclosableText): string[] => {
   const errors: string[] = [];
   if (!isSsbjItemId(itemId) || !findSsbjNarrativeItem(itemId)) {
-    errors.push('要求項目マスターに無い項目です');
+    errors.push('開示要求の一覧に無い項目です');
   }
   if (input.disclosure.state === 'answered') {
     if (input.disclosure.value === '') {

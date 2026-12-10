@@ -272,3 +272,13 @@ describe('SsbjEvidencePage（承認ロック）', () => {
     expect(labels.filter(label => label === '照合')).toHaveLength(1);
   });
 });
+
+describe('SsbjEvidencePage（タブの説明と試行版の注記）', () => {
+  it('画面の頭に「このタブで記入すること」の説明を出し、試行版の注記は出さない', async () => {
+    await open();
+    const intro = document.querySelector('[data-testid="ssbj-tab-intro"]');
+    expect(intro?.textContent).toContain('このタブで記入すること');
+    expect(intro?.textContent).toContain('終わったら');
+    expect(document.body.textContent).not.toContain('SSBJレポートは社内確認用の試行版です');
+  });
+});

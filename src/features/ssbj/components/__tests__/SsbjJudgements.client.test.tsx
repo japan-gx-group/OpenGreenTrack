@@ -560,3 +560,18 @@ describe('SsbjJudgements（まとめて付ける・選択欄の幅）', () => {
     expect(document.querySelector('[data-testid="ssbj-judgement-toolbar"]')?.textContent).not.toContain('まとめて付けられます');
   });
 });
+
+describe('SsbjJudgements（タブの説明と試行版の注記）', () => {
+  it('画面の頭に「このタブで記入すること」の説明を出し、試行版の注記は出さない', async () => {
+    rendered = render(<SsbjJudgements reportId={report.id} />);
+    await settle();
+    const intro = document.querySelector('[data-testid="ssbj-tab-intro"]');
+    expect(intro?.textContent).toContain('このタブで記入すること');
+    expect(intro?.textContent).toContain('終わったら');
+    expect(document.body.textContent).not.toContain('SSBJレポートは社内確認用の試行版です');
+    expect(intro?.textContent).toContain('SSBJ の開示要求の一覧（試行版）の要求ごとに');
+    expect(document.body.textContent).not.toContain('要求項目マスター');
+    // 中身の注意書き（ソフトが自動で決めないこと）は残す。
+    expect(document.body.textContent).toContain('判断はソフトが自動で決めることはなく');
+  });
+});

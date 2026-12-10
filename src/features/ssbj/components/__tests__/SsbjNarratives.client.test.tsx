@@ -990,3 +990,18 @@ describe('SsbjNarratives（目次）', () => {
     expect(onlyRemaining().getAttribute('data-state')).toBe('unchecked');
   });
 });
+
+describe('SsbjNarratives（タブの説明と試行版の注記）', () => {
+  it('画面の頭に「このタブで記入すること」の説明を出し、試行版の注記は出さない', async () => {
+    rendered = render(<SsbjNarratives reportId={report.id} />);
+    await settle();
+    const intro = document.querySelector('[data-testid="ssbj-tab-intro"]');
+    expect(intro?.textContent).toContain('このタブで記入すること');
+    expect(intro?.textContent).toContain('終わったら');
+    expect(document.body.textContent).not.toContain('SSBJレポートは社内確認用の試行版です');
+    expect(intro?.textContent).toContain('SSBJ の開示要求の一覧（試行版）の項目ごとに、開示する文章を書きます。');
+    expect(document.body.textContent).not.toContain('要求項目マスター');
+    // 中身の注意書きは、説明の下（一覧の頭）に残す。
+    expect(document.body.textContent).toContain('非該当ではなく「していない」と書いて入力済みにします。');
+  });
+});

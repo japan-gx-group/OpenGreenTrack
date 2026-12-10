@@ -12,6 +12,8 @@
 // （強い操作を出力と同じ並びに置かないため。確認のダイアログはこれまでどおり）。版 ID は画面に出さない（版は版番号で見分け、
 // 版 ID は CSV・Excel・証跡一式の出力と印刷ビューにだけ残す）。
 // 「その他の操作」は shadcn の DropdownMenu（R14）。外を押す・Esc で閉じ、矢印キー・Enter で選べる。
+// 「保存版を作成」は、版を見る・比べる場所で版も作れるように、詳細画面と同じ欄（SsbjVersionSaveCard）をここにも置く
+// （同じ権限・同じ動き。作ったら版の一覧を読み直す）。
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -24,6 +26,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { LoadingIndicator } from '@/components/ui/PageLoading';
 import { useSsbjAuditTrailExport } from '../hooks/useSsbjAuditTrailExport';
 import { useSsbjReport } from '../hooks/useSsbjReport';
+import { useSsbjVersionSave } from '../hooks/useSsbjVersionSave';
 import { recordSsbjExport } from '../services/auditLogService';
 import { restoreSsbjReportVersion } from '../services/reportWorkflowClient';
 import {
@@ -45,9 +48,10 @@ import { canEditSsbj, canViewSsbjWorking } from '../utils/memberRole';
 import { isSsbjReportLocked } from '../utils/reportStatus';
 import { SsbjAuditTrailDialog } from './SsbjAuditTrailDialog.client';
 import { SsbjLockedNotice } from './SsbjLockedNotice';
-import { SsbjTrialNotice } from './SsbjTrialNotice';
+import { SsbjTabIntro } from './SsbjTabIntro';
 import { SsbjVersionActionDialog } from './SsbjVersionActionDialog.client';
 import { SsbjVersionCompare } from './SsbjVersionCompare.client';
+import { SsbjVersionSaveCard } from './SsbjVersionSaveCard';
 import { SsbjVersionView } from './SsbjVersionView.client';
 
 const FORMAT_LABELS: Record<SsbjVersionExportFormat, string> = { csv: 'CSV', xlsx: 'Excel' };
@@ -77,6 +81,7 @@ export const SsbjVersions = ({ reportId }: { reportId: string }) => {
   const viewerOnly = roleKnown && !canViewSsbjWorking(myRole.role);
   // 証跡一式（R2-33）。算定明細と操作履歴を含むため、閲覧者には出さない。
   const trail = useSsbjAuditTrailExport(reportId, report?.review.approvedVersionId ?? null);
+  const versionSave = useSsbjVersionSave(reportId);
 
   useEffect(() => {
     if (!report || !roleKnown) return;
@@ -172,6 +177,20 @@ export const SsbjVersions = ({ reportId }: { reportId: string }) => {
     reloadReport();
   };
 
+  const handleCreateVersion = async () => {
+    if (!report) return;
+    setErrorMessage('');
+    setSuccessMessage('');
+    const version = await versionSave.save(report.draftRevision);
+    if (!version) return;
+    setSuccessMessage(`版 ${version.versionNumber} として保存しました`);
+    try {
+      setVersions(await listSsbjVersions(reportId));
+    } catch {
+      setErrorMessage('保存版は作成されましたが、履歴の再取得に失敗しました。画面を再読み込みしてください。');
+    }
+  };
+
   const runPending = async () => {
     if (!pending || busyVersionId !== null) return;
     setBusyVersionId(pending.versionId);
@@ -207,7 +226,7 @@ export const SsbjVersions = ({ reportId }: { reportId: string }) => {
             </Link>
           )}
         </div>
-        <SsbjTrialNotice />
+        <SsbjTabIntro path="versions" />
         {report && <SsbjLockedNotice report={report} />}
         {(reportError || errorMessage) && <div role="alert" className="rounded-md bg-danger-light px-4 py-3 text-sm text-danger">{reportError || errorMessage}</div>}
         {successMessage && <div role="status" className="rounded-md bg-primary-bg px-4 py-3 text-sm text-success">{successMessage}</div>}
@@ -220,7 +239,15 @@ export const SsbjVersions = ({ reportId }: { reportId: string }) => {
           </Card>
         ) : report ? (
           <>
-            <Card>
+            {canEdit && (
+              <SsbjVersionSaveCard
+                isSaving={versionSave.isSaving}
+                errorMessage={versionSave.errorMessage}
+                disabled={false}
+                onSave={() => void handleCreateVersion()}
+              />
+            )}
+            <Card id="ssbj-versions-list">
               <h2 className="m-0 mb-3 text-base font-bold">固定版</h2>
               {versions.length === 0 ? <p className="text-sm text-text-muted">保存版はまだありません。</p> : (
                 <ul className="m-0 flex list-none flex-col gap-3 p-0">

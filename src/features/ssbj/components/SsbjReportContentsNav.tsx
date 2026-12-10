@@ -98,7 +98,7 @@ const ProgressSummary = ({ reportId, progress }: { reportId: string; progress: S
 export const SsbjReportContentsNav = ({
   reportId, workingAccess = true, progress = null, withTabs = false,
 }: SsbjReportContentsNavProps) => (
-  <Card>
+  <Card id="ssbj-report-contents">
     <h2 className="m-0 mb-3 text-base font-bold">レポートの内容</h2>
     {workingAccess && progress && (
       <div className="mb-4">

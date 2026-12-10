@@ -199,7 +199,7 @@ export const isSsbjJudgementFormDirty = (saved: SsbjJudgement, values: SsbjJudge
 export const validateSsbjJudgementInput = (judgement: SsbjJudgement): string[] => {
   const errors: string[] = [];
   if (!findSsbjRequirement(judgement.requirementId)) {
-    errors.push('要求項目マスターに無い要求です');
+    errors.push('開示要求の一覧に無い要求です');
   }
   if (judgement.omissionReason === 'not_material' && judgement.materiality !== 'not_material') {
     errors.push('「重要性がない」を理由にするときは、重要性を「重要性なし」にしてください');

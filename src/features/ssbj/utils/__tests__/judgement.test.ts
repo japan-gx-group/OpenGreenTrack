@@ -56,7 +56,7 @@ describe('入力の正規化と検証', () => {
   it('入力済みなのに説明が空、マスターに無い要求はエラー', () => {
     const empty = normalizeSsbjJudgementInput('REQ-CLM-020', values({ explanationState: 'answered', explanationText: ' ' }));
     expect(validateSsbjJudgementInput(empty).join()).toContain('開示する説明を入力してください');
-    expect(validateSsbjJudgementInput(emptySsbjJudgement('REQ-CLM-999'))).toContain('要求項目マスターに無い要求です');
+    expect(validateSsbjJudgementInput(emptySsbjJudgement('REQ-CLM-999'))).toContain('開示要求の一覧に無い要求です');
   });
 
   it('保存済みの判断からフォームへ戻し、正規化すると元に戻る', () => {

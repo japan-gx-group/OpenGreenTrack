@@ -167,3 +167,14 @@ describe('SsbjPreview（閲覧者）', () => {
     expect(rendered.container.querySelector('[role="alert"]')?.textContent).toContain('承認した保存版が見つかりません');
   });
 });
+
+describe('SsbjPreview（タブの説明と試行版の注記）', () => {
+  it('画面の頭に「このタブで記入すること」の説明を出し、試行版の注記も出す', async () => {
+    rendered = render(<SsbjPreview reportId={report.id} />);
+    await settle();
+    const intro = document.querySelector('[data-testid="ssbj-tab-intro"]');
+    expect(intro?.textContent).toContain('このタブで記入すること');
+    expect(intro?.textContent).toContain('終わったら');
+    expect(document.body.textContent).toContain('SSBJレポートは社内確認用の試行版です');
+  });
+});

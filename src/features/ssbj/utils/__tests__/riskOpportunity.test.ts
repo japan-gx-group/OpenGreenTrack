@@ -106,7 +106,7 @@ describe('validateSsbjRiskOpportunityInput', () => {
     const withTargets = (linkTargets: SsbjLinkTarget[]) => ({ ...inputOf(first), linkTargets });
     expect(validateSsbjRiskOpportunityInput(withTargets(['strategy', 'strategy.business_model_impact']))).toEqual([]);
     expect(validateSsbjRiskOpportunityInput(withTargets(['strategy.climate_resilience'])).join(''))
-      .toContain('要求項目マスターに無い項目は関連付けられません（戦略：一覧に無い項目）');
+      .toContain('開示要求の一覧に無い項目は関連付けられません（戦略：一覧に無い項目）');
   });
 });
 

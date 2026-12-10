@@ -112,6 +112,12 @@ describe('SsbjReports 一覧', () => {
     expect(container.querySelector('[role="note"]')?.textContent).toContain('準拠');
   });
 
+  it('見出しの右に「機能を調べる」を出し、新規作成のボタンに機能を調べるからの目印を付ける', async () => {
+    const { container } = await renderScreen();
+    expect(container.querySelector('[data-testid="ssbj-feature-search-button"]')?.getAttribute('aria-label')).toBe('機能を調べる');
+    expect(container.querySelector('#ssbj-report-create')?.textContent).toContain('新規作成');
+  });
+
   it('年度が未登録なら企業設定へ案内し、新規作成を押せない', async () => {
     fiscalYearMock.fiscalYearId = null;
     fiscalYearMock.fiscalYears = [];

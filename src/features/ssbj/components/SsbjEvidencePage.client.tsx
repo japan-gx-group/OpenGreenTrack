@@ -36,7 +36,7 @@ import {
 import { isSsbjItemId } from '../utils/ids';
 import { findSsbjNarrativeItem, ssbjNarrativeItemsOfSection } from '../utils/requirementMaster';
 import { formatLinkTargetWithLabel } from '../utils/riskOpportunity';
-import { SsbjTrialNotice } from './SsbjTrialNotice';
+import { SsbjTabIntro } from './SsbjTabIntro';
 import { useSsbjMyRole } from '../hooks/useSsbjMyRole';
 import { isSsbjReadOnly } from '../utils/reportStatus';
 import { SsbjLockedNotice } from './SsbjLockedNotice';
@@ -135,7 +135,7 @@ export const SsbjEvidencePage = ({ reportId }: { reportId: string }) => {
         <Link href={`/ssbj/${encodeURIComponent(reportId)}`} className="inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline">
           <ArrowLeft size={16} /> レポート詳細へ戻る
         </Link>
-        <SsbjTrialNotice />
+        <SsbjTabIntro path="evidence" />
         {report && <SsbjLockedNotice report={report} />}
         {report && <SsbjRoleNotice role={myRole.role} isLoading={myRole.isLoading} />}
         {(reportError || list.errorMessage) && <p role="alert" className="rounded-md bg-danger-light px-4 py-3 text-sm text-danger">{reportError || list.errorMessage}</p>}
@@ -148,7 +148,7 @@ export const SsbjEvidencePage = ({ reportId }: { reportId: string }) => {
           </Card>
         ) : report && !list.errorMessage ? (
           <SsbjEditorLayout report={report} overrides={{ evidence: list.items }}>
-            <Card>
+            <Card id="ssbj-evidence-list">
               <h2 className="mb-4 text-base font-bold">登録済みの根拠文書（{list.items.length}件）</h2>
               {list.items.length === 0 ? <p className="text-sm text-text-muted">根拠文書はまだ登録されていません。</p> : (
                 <ul className="flex flex-col gap-3">

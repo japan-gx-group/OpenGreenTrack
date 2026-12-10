@@ -99,7 +99,7 @@ export const SsbjJudgementDialog = ({ open, onOpenChange, form, onSubmit, onSubm
           <DialogHeader>
             {/* 要求 ID は画面に出さず、項番号で見分ける。 */}
             <DialogTitle>{requirement ? `判断の編集（${formatRequirementReferences(requirement)}）` : '判断の編集'}</DialogTitle>
-            <DialogDescription>{requirement ? requirement.summary : '要求項目マスターに無い要求です'}</DialogDescription>
+            <DialogDescription>{requirement ? requirement.summary : '開示要求の一覧に無い要求です'}</DialogDescription>
           </DialogHeader>
 
           <div className="grid gap-3 sm:grid-cols-2">

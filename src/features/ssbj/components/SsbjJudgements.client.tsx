@@ -76,7 +76,7 @@ import { SsbjJudgementBulkBar, type SsbjJudgementBulkResult } from './SsbjJudgem
 import { SsbjJudgementDialog } from './SsbjJudgementDialog.client';
 import { SsbjLockedNotice } from './SsbjLockedNotice';
 import { SsbjRoleNotice } from './SsbjRoleNotice';
-import { SsbjTrialNotice } from './SsbjTrialNotice';
+import { SsbjTabIntro } from './SsbjTabIntro';
 import { SsbjUnsavedChangesDialog } from './SsbjUnsavedChangesDialog.client';
 
 const muted = (isUnconfirmed: boolean) => (isUnconfirmed ? 'text-text-muted' : '');
@@ -161,7 +161,7 @@ const JudgementRow = ({ entry, risks, onQuickChange, onEdit, selection }: Judgem
       )}
       <TableCell className="min-w-64 whitespace-normal">
         {requirement && <span className="block text-xs text-text-muted">{formatRequirementReferences(requirement)}</span>}
-        {requirement ? requirement.summary : <Badge variant="warning">要求項目マスターに無い要求</Badge>}
+        {requirement ? requirement.summary : <Badge variant="warning">開示要求の一覧に無い要求</Badge>}
         {risks.length > 0 && (
           <span data-testid="ssbj-judgement-related-risks" className="mt-1 block text-xs text-text-muted">
             関連するリスク・機会: {risks.map(risk => risk.title).join('、')}
@@ -329,7 +329,7 @@ export const SsbjJudgements = ({ reportId }: { reportId: string }) => {
       entries: visible.filter(entry => entry.requirement?.sectionId === sectionId),
     })),
     { key: 'general', title: '全般', entries: visible.filter(entry => entry.requirement?.sectionId === null) },
-    { key: 'unknown', title: '要求項目マスターに無い要求', entries: visible.filter(entry => !entry.requirement) },
+    { key: 'unknown', title: '開示要求の一覧に無い要求', entries: visible.filter(entry => !entry.requirement) },
   ].filter(group => group.key !== 'unknown' || group.entries.length > 0);
 
   const openEdit = (entry: SsbjJudgementEntry) => {
@@ -416,7 +416,7 @@ export const SsbjJudgements = ({ reportId }: { reportId: string }) => {
         >
           <ArrowLeft size={16} /> レポート詳細へ戻る
         </Link>
-        <SsbjTrialNotice />
+        <SsbjTabIntro path="judgements" />
         {report && <SsbjLockedNotice report={report} />}
         {report && <SsbjRoleNotice role={myRole.role} isLoading={myRole.isLoading} />}
         {(reportError || judgementsError) && (
@@ -445,9 +445,7 @@ export const SsbjJudgements = ({ reportId }: { reportId: string }) => {
           >
             <Card className="flex flex-col gap-3">
               <p className="m-0 text-sm text-text-muted">
-                要求項目マスター（暫定版）の要求ごとに、自社に該当するか、重要性があるか、記載しない場合はその理由を記録します。
                 判断はソフトが自動で決めることはなく、記録していない要求は「未確認」のままです。リスク・機会の識別とは別に記録します。
-                変更は作業中の内容で、保存版にはレポート詳細の「保存版を作成」で残します。
               </p>
               <ul className="m-0 flex list-disc flex-col gap-1 pl-5 text-xs text-text-muted">
                 {Object.entries(SSBJ_OMISSION_REASON_REFERENCES).map(([reason, reference]) => (

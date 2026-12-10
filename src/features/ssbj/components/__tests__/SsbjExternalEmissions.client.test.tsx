@@ -176,3 +176,16 @@ describe('SsbjExternalEmissions', () => {
     expect(container.textContent).toContain('外部算定値には根拠文書が必要です');
   });
 });
+
+describe('SsbjExternalEmissions（タブの説明と試行版の注記）', () => {
+  it('画面の頭に「このタブで記入すること」の説明を出し、試行版の注記は出さない', async () => {
+    await open();
+    const intro = document.querySelector('[data-testid="ssbj-tab-intro"]');
+    expect(intro?.textContent).toContain('このタブで記入すること');
+    expect(intro?.textContent).toContain('終わったら');
+    expect(document.body.textContent).not.toContain('SSBJレポートは社内確認用の試行版です');
+    expect(intro?.textContent).toContain('OGT で算定できない排出量');
+    // 二重計上の説明は、説明の下（一覧の頭）に残す。
+    expect(document.body.textContent).toContain('二重に計上しないよう登録できません');
+  });
+});

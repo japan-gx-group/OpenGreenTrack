@@ -26,7 +26,7 @@ import {
 } from '../utils/ogtValue';
 import { SsbjOgtAdoptionCard } from './SsbjOgtAdoptionCard.client';
 import { SsbjReductionTargetDetails } from './SsbjPreviewReductionTarget';
-import { SsbjTrialNotice } from './SsbjTrialNotice';
+import { SsbjTabIntro } from './SsbjTabIntro';
 import { useSsbjMyRole } from '../hooks/useSsbjMyRole';
 import { canEditSsbj } from '../utils/memberRole';
 import { isSsbjReportLocked } from '../utils/reportStatus';
@@ -89,7 +89,7 @@ export const SsbjOgtCandidates = ({ reportId }: { reportId: string }) => {
           className="inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline">
           <ArrowLeft size={16} /> レポート詳細へ戻る
         </Link>
-        <SsbjTrialNotice />
+        <SsbjTabIntro path="ghg" />
         {report && <SsbjLockedNotice report={report} />}
         {(reportError || candidateError || adoptionError) && (
           <div role="alert" className="rounded-md bg-danger-light px-4 py-3 text-sm text-danger">
@@ -183,7 +183,7 @@ export const SsbjOgtCandidates = ({ reportId }: { reportId: string }) => {
               </TableBody></Table>
               <p className="mt-3 text-sm text-text-muted">各カテゴリでは直接入力または積上げの一方だけを合計に使用します。未入力・未算定は排出量 0 を意味しません。</p>
             </Card>
-            <Card>
+            <Card id="ssbj-reduction-target">
               <h2 className="m-0 mb-1 text-base font-bold">OGT の削減目標</h2>
               <p className="m-0 mb-3 text-sm text-text-muted">
                 OGT のダッシュボードで設定した削減目標です。採用すると、Scope 別の値と一緒にレポートの「目標」に入ります

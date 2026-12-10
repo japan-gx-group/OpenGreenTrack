@@ -260,7 +260,7 @@ export const SsbjNarrativeItemCard = ({
         </div>
         <div className="flex items-center gap-2">
           {entry.item?.kind === 'company_supplement' && <Badge variant="outline">企業固有の補足</Badge>}
-          {!entry.item && <Badge variant="warning">要求項目マスターに無い項目</Badge>}
+          {!entry.item && <Badge variant="warning">開示要求の一覧に無い項目</Badge>}
           {!isEditing && entry.item && !readOnly && (
             <Button type="button" variant="outline" size="sm" onClick={() => (onRequestEdit ? onRequestEdit(itemId) : startEdit())}>
               <Pencil size={14} />

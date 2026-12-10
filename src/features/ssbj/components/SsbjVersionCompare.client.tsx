@@ -143,7 +143,7 @@ export const SsbjVersionCompare = ({ reportId, versions }: { reportId: string; v
   });
 
   return (
-    <Card data-testid="ssbj-version-compare">
+    <Card id="ssbj-version-compare" data-testid="ssbj-version-compare">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="m-0 text-base font-bold">版を比べる</h2>

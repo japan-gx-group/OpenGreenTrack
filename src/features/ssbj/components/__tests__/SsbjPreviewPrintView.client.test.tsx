@@ -45,7 +45,7 @@ afterEach(() => {
 
 describe('SsbjPreviewPrintView', () => {
   const printButton = () =>
-    [...rendered!.container.querySelectorAll('button')].find(item => item.textContent?.includes('印刷 / PDFとして保存'))!;
+    [...rendered!.container.querySelectorAll('button')].find(item => item.textContent?.includes('印刷・PDFとして保存'))!;
 
   it('source に保存版の ID があれば、その保存版を読み込んで印刷ダイアログを開く。開いた直後の自動の印刷は記録しない', async () => {
     mocks.search = `source=${fictionalVersion.id}`;
