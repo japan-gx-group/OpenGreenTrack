@@ -31,6 +31,9 @@ import { getSsbjWorkingPreview } from '../../services/previewService';
 import { getSsbjReport } from '../../services/reportService';
 import { SSBJ_NARRATIVE_CHOICE_TEMPLATE_VERSION } from '../../utils/narrativeTemplateChoice';
 import { SSBJ_NARRATIVE_ITEMS } from '../../utils/requirementMaster';
+import { SSBJ_SECTION_IDS } from '../../types';
+import { ssbjNarrativeEntriesOfSection, ssbjNarrativeIsRemaining } from '../../utils/narrative';
+import { ssbjReportProgress } from '../../utils/reportProgress';
 import { SsbjNarratives } from '../SsbjNarratives.client';
 import { getMySsbjRole } from '../../services/memberRoleService';
 
@@ -765,5 +768,74 @@ describe('SsbjNarratives（書き始めれば入力済み・保存して次へ�
     await act(async () => { keyDown(textareaIn(card), { key: 's', ctrlKey: true }); });
     await settle();
     expect(saveSsbjNarrative).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('SsbjNarratives（目次）', () => {
+  const toc = () => document.querySelector<HTMLElement>('[data-testid="ssbj-narrative-toc"]')!;
+
+  const onlyRemaining = () => toc().querySelector<HTMLElement>('#ssbj-narratives-only-remaining')!;
+  const remainingCount = () => SSBJ_SECTION_IDS
+    .flatMap(sectionId => ssbjNarrativeEntriesOfSection(sectionId, fictionalNarratives))
+    .filter(ssbjNarrativeIsRemaining).length;
+
+  it('済みの数（画面のタブと同じ数え方）と、項目ごとの状態の印を出し、印からその項目へ移れる', async () => {
+    rendered = render(<SsbjNarratives reportId={report.id} />);
+    await settle();
+    const { narratives } = ssbjReportProgress({ narratives: fictionalNarratives });
+    expect(toc().textContent).toContain(`済み ${narratives.done} / ${narratives.total} 項目`);
+    const mark = toc().querySelector<HTMLAnchorElement>('a[aria-label="経営者の役割（未入力）"]')!;
+    expect(mark.dataset.state).toBe('unanswered');
+    expect(document.getElementById(mark.getAttribute('href')!.slice(1))?.textContent).toContain('経営者の役割');
+    expect(toc().querySelector('a[aria-label="監督する機関・責任者（入力済み）"]')).not.toBeNull();
+    expect(toc().querySelector('a[aria-label="ビジネス・モデルとバリュー・チェーンへの影響（未確認）"]')).not.toBeNull();
+  });
+
+  it('「済みでない項目だけ表示」で、入力済み・非該当の項目と任意の補足を一覧から外す（目次は全項目のまま）', async () => {
+    rendered = render(<SsbjNarratives reportId={report.id} />);
+    await settle();
+    click(onlyRemaining());
+    expect(cards()).toHaveLength(remainingCount());
+    expect(cards().some(card => card.querySelector('h3')?.textContent === '監督する機関・責任者')).toBe(false);
+    expect(cards().some(card => card.querySelector('h3')?.textContent === '経営者の役割')).toBe(true);
+    expect(toc().querySelectorAll('a[data-state]')).toHaveLength(SSBJ_NARRATIVE_ITEMS.length);
+  });
+
+  it('未保存の入力がある項目は、「済みでない項目だけ表示」でも外さない（書きかけを消さない）', async () => {
+    rendered = render(<SsbjNarratives reportId={report.id} />);
+    await settle();
+    const card = cardOf('監督する機関・責任者');
+    click(buttonIn(card, '編集'));
+    setTextareaValue(card.querySelector<HTMLTextAreaElement>('textarea[aria-label="開示する文章"]')!, '書き直している文章');
+    click(onlyRemaining());
+    const kept = cardOf('監督する機関・責任者');
+    expect(kept.querySelector<HTMLTextAreaElement>('textarea[aria-label="開示する文章"]')?.value).toBe('書き直している文章');
+    expect(cards().some(other => other.querySelector('h3')?.textContent === '経営者の役割')).toBe(true);
+  });
+
+  it('絞り込みで外れた項目の印を押すと、絞り込みを外してその項目のカードを出す', async () => {
+    rendered = render(<SsbjNarratives reportId={report.id} />);
+    await settle();
+    click(onlyRemaining());
+    expect(cards().some(card => card.querySelector('h3')?.textContent === '監督する機関・責任者')).toBe(false);
+    click(toc().querySelector<HTMLElement>('a[aria-label="監督する機関・責任者（入力済み）"]')!);
+    expect(onlyRemaining().getAttribute('data-state')).toBe('unchecked');
+    expect(cards()).toHaveLength(SSBJ_NARRATIVE_ITEMS.length);
+    expect(cardOf('監督する機関・責任者')).not.toBeNull();
+  });
+
+  it('絞り込みで外れた項目を右のプレビューで押すと、絞り込みを外してその項目の編集を始める', async () => {
+    rendered = render(<SsbjNarratives reportId={report.id} />);
+    await settle();
+    click(onlyRemaining());
+    const previewItem = document.querySelector<HTMLElement>(
+      '[data-testid="ssbj-editor-preview"] [data-ssbj-item-id="governance.oversight_body"]',
+    )!;
+    click(previewItem);
+    const card = cardOf('監督する機関・責任者');
+    const textarea = card.querySelector<HTMLTextAreaElement>('textarea[aria-label="開示する文章"]');
+    expect(textarea).not.toBeNull();
+    expect(document.activeElement).toBe(textarea);
+    expect(onlyRemaining().getAttribute('data-state')).toBe('unchecked');
   });
 });

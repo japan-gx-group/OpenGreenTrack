@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { fictionalNarratives } from '../../__fixtures__/fictionalReport';
-import type { SsbjNarrative } from '../../types';
+import { SSBJ_SECTION_IDS, type SsbjNarrative } from '../../types';
+import { ssbjReportProgress } from '../reportProgress';
 import {
   EMPTY_SSBJ_DISCLOSABLE_TEXT,
   isSsbjNarrativeFormDirty,
   normalizeSsbjNarrativeInput,
+  ssbjNarrativeAnchorId,
   ssbjNarrativeEntriesOfSection,
   ssbjNextNarrativeToEdit,
+  ssbjNarrativeProgress,
   mergeSsbjNarrativeDrafts,
   ssbjNarrativeTextWillBeDiscarded,
   ssbjTemplatePlaceholders,
@@ -176,5 +179,29 @@ describe('ssbjNextNarrativeToEdit', () => {
     const ids = entries.map(entry => entry.itemId);
     expect(ssbjNextNarrativeToEdit(entries, ids[ids.length - 1])).toBeNull();
     expect(ssbjNextNarrativeToEdit(entries, 'governance.unknown' as never)).toBeNull();
+  });
+});
+
+describe('ssbjNarrativeProgress・ssbjNarrativeAnchorId', () => {
+  it('要求に答える項目のうち、入力済みか非該当（済み）の数を数える（未確認・未入力と、任意の企業固有の補足は数えない）', () => {
+    const entries = ssbjNarrativeEntriesOfSection('governance', [
+      { itemId: 'governance.oversight_body', text: { disclosure: { state: 'answered', value: '取締役会が監督する。' }, internalNote: null }, templateInput: null },
+      { itemId: 'governance.oversight_information', text: { disclosure: { state: 'not_applicable' }, internalNote: null }, templateInput: null },
+      { itemId: 'governance.management_role', text: { disclosure: { state: 'unconfirmed' }, internalNote: null }, templateInput: null },
+    ] as SsbjNarrative[]);
+    const requirements = entries.filter(entry => entry.item?.kind === 'requirement');
+    expect(requirements.length).toBeLessThan(entries.length); // 補足がある
+    expect(ssbjNarrativeProgress(entries)).toEqual({ done: 2, total: requirements.length });
+    expect(ssbjNarrativeProgress([])).toEqual({ done: 0, total: 0 });
+  });
+
+  it('全章を足すと、画面のタブの進み具合（ssbjReportProgress）の文章の数と同じになる', () => {
+    const entries = SSBJ_SECTION_IDS.flatMap(sectionId => ssbjNarrativeEntriesOfSection(sectionId, fictionalNarratives));
+    const { narratives } = ssbjReportProgress({ narratives: fictionalNarratives });
+    expect(ssbjNarrativeProgress(entries)).toEqual({ done: narratives.done, total: narratives.total });
+  });
+
+  it('アンカーの ID は項目 ID の「.」を「-」にしたもの', () => {
+    expect(ssbjNarrativeAnchorId('governance.oversight_body')).toBe('ssbj-narrative-governance-oversight_body');
   });
 });

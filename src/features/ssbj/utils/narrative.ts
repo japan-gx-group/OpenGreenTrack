@@ -196,9 +196,18 @@ export const ssbjNarrativeStateIsDone = (state: SsbjFieldState): boolean =>
 export const ssbjNarrativeItemCountsForProgress = (item: SsbjNarrativeItem): boolean => item.kind === 'requirement';
 
 /**
+ * 残っている項目か（進み具合に数える要求の項目のうち、済みでないもの）。「保存して次へ」の行き先と、
+ * 目次の「済みでない項目だけ表示」で一覧に残す項目に使う。マスターに無い項目（item が null。編集できない）は残さない。
+ */
+export const ssbjNarrativeIsRemaining = (entry: SsbjNarrativeEntry): boolean =>
+  entry.item !== null
+  && ssbjNarrativeItemCountsForProgress(entry.item)
+  && !ssbjNarrativeStateIsDone(entry.text.disclosure.state);
+
+/**
  * 「保存して次へ」で次に開く項目。画面の並び（章の順・マスターの順）で current より後ろにある、
- * 済みでない（入力済みでも非該当でもない）要求の項目のうち最初のもの。無ければ null（最後まで書き終えた）。
- * 数え方は進み具合と同じ。任意の企業固有の補足と、マスターに無い項目（item が null。編集できない）は飛ばす。
+ * 残っている項目（ssbjNarrativeIsRemaining）のうち最初のもの。無ければ null（最後まで書き終えた）。
+ * 数え方は進み具合と同じなので、非該当の項目と任意の企業固有の補足には止まらない。
  */
 export const ssbjNextNarrativeToEdit = (
   entries: readonly SsbjNarrativeEntry[],
@@ -206,9 +215,17 @@ export const ssbjNextNarrativeToEdit = (
 ): SsbjItemId | null => {
   const index = entries.findIndex(entry => entry.itemId === current);
   if (index < 0) return null;
-  const next = entries.slice(index + 1).find(entry =>
-    entry.item !== null
-    && ssbjNarrativeItemCountsForProgress(entry.item)
-    && !ssbjNarrativeStateIsDone(entry.text.disclosure.state));
-  return next?.itemId ?? null;
+  return entries.slice(index + 1).find(ssbjNarrativeIsRemaining)?.itemId ?? null;
 };
+
+/**
+ * 項目の並びのうち、済み（入力済みか非該当）の数と、進み具合に数える項目の数。目次の進み具合に使う。
+ * 画面のタブ（utils/reportProgress.ts）と同じ数え方: 要求に答える項目だけを数え、任意の企業固有の補足とマスターに無い項目は数えない。
+ */
+export const ssbjNarrativeProgress = (entries: readonly SsbjNarrativeEntry[]): { done: number; total: number } => {
+  const items = entries.filter(entry => entry.item !== null && ssbjNarrativeItemCountsForProgress(entry.item));
+  return { done: items.filter(entry => ssbjNarrativeStateIsDone(entry.text.disclosure.state)).length, total: items.length };
+};
+
+/** 項目のカードへ移るためのアンカーの ID（項目 ID の「.」は、URL の # で扱いやすいように「-」にする）。 */
+export const ssbjNarrativeAnchorId = (itemId: SsbjItemId): string => `ssbj-narrative-${itemId.replace(/\./g, '-')}`;
