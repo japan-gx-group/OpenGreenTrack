@@ -1290,8 +1290,8 @@ R2 を実際の企業のデータで使う前に、外せない 4 つの条件�
 | 対象 | 内容 |
 |---|---|
 | 画面 | `SsbjVersionCompare.client.tsx`（「版を比べる」。前の版・後の版の選択、変わった項目の一覧、項目ごとの「見た」） |
-| コード | `utils/versionDiff.ts`（文章の差分・保存版の差分・既定で比べる版の純関数）、`hooks/useSsbjVersionPair.ts`（2 つの保存版の読み込み）、`hooks/useSsbjLatestReviewRequest.ts`・`services/auditLogService.ts` の `getLatestSsbjReviewRequestAt`（最新のレビュー依頼の日時を操作履歴から読む） |
-| テスト | `utils/__tests__/versionDiff.test.ts`、`components/__tests__/SsbjVersionCompare.client.test.tsx`、`services/__tests__/auditLogService.test.ts` |
+| コード | `utils/versionDiff.ts`（文章の差分・保存版の差分・既定で比べる版の純関数）、`hooks/useSsbjVersionPair.ts`（2 つの保存版の読み込み）、`hooks/useSsbjVersionCompareSeen.ts`（「見た」のブラウザへの読み書き）、`hooks/useSsbjLatestReviewRequest.ts`・`services/auditLogService.ts` の `getLatestSsbjReviewRequestAt`（最新のレビュー依頼の日時を操作履歴から読む） |
+| テスト | `utils/__tests__/versionDiff.test.ts`、`components/__tests__/SsbjVersionCompare.client.test.tsx`、`hooks/__tests__/useSsbjVersionCompareSeen.test.tsx`、`services/__tests__/auditLogService.test.ts` |
 
 決めたこと:
 
@@ -1306,7 +1306,11 @@ R2 を実際の企業のデータで使う前に、外せない 4 つの条件�
 - **文字の差分は依存を足さずに自前で取る。** 長い文章でも重くならないよう、まず文の単位で対応を取り、変わった文のかたまりの中だけ文字の差分を取る。
   それでも大きすぎるかたまりは、文字の差分を取らずに削除と追加を並べる。文字は書記素（`Intl.Segmenter` の `grapheme`）の単位で分け、
   ZWJ でつないだ絵文字や結合文字を途中で割らない（`Intl.Segmenter` が無い環境ではコードポイントの単位）。
-- **「見た」は画面の中だけの印で、保存しない。** 比べる版を選び直すと消える。
+- **「見た」は、そのブラウザの `localStorage` に、比べる版の組ごとに残す。** 比べるのを閉じて開き直す・ほかの画面から戻る・別の組を見てから戻っても残る。
+  キーは `ssbj:version-compare-seen:<reportId>:<前の版の id>:<後の版の id>`（版番号の小さい順に並べた後の ID）、値は見た項目の `change.key` の配列（JSON）。
+  残るのはその人のその PC のブラウザだけで、DB には残さない（自分の確認の目印で、ほかの人と共有するものではないため。DB も変えずに済む）。
+  読み書きできない環境（プライベートブラウズなど）では、画面を開いている間だけの印として動く。今の差分に無い項目の印は数えない
+  （内部メモの変化を隠している間の項目の印も消さずに持ち、出したときにまた数える）。「見た」の数の横の「見た印をすべて外す」で、その組の記録を消す。
 - **内部メモ・内部記録の変化は既定で隠し、「内部メモ・内部記録の変更も表示する」を選んだときだけ出す**（プレビューと同じ考え方）。
 - **閲覧者には出さない。** 閲覧者が読めるのは承認した版 1 つだけで比べる相手が無く、操作履歴も読めないため（[`authorization-matrix.md`](authorization-matrix.md) §2.3）。
 

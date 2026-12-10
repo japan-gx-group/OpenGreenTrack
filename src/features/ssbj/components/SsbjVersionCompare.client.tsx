@@ -4,7 +4,9 @@
 // 既定は「最新のレビュー依頼より前の最後の版 → 最新の版」（依頼の時点が分からなければ 1 つ前の版 → 最新の版）。依頼の日時は開くたびに読み直す。
 // 選んだ 2 つの版は版番号の小さい順に並べて比べる（「前の版」に新しい版を選んだら入れ替え、その旨を出す）。同じ版どうしは読まない。
 // 文章は文字の差分（追加・削除の色分け）、判断・GHG の採用値・リスク・機会などは「前 → 後」。差分の計算は utils/versionDiff.ts。
-// 項目ごとの「見た」は画面の中だけの印で、保存しない。
+// 項目ごとの「見た」は、そのブラウザ（localStorage）に、比べる版の組ごとに残す（hooks/useSsbjVersionCompareSeen.ts）。
+// 比べるのを閉じて開き直す・別の画面から戻っても残る。残るのはその人のその PC だけで、DB には残さない（自分の確認の目印で、ほかの人と共有するものではないため）。
+// ブラウザに残せない環境（プライベートブラウズなど）では、画面の中だけの印として動く。今の差分に無い項目の印は数えない。
 // 閲覧者には出さない（閲覧者が見られるのは承認した版だけで、比べる相手が無い。操作履歴も読めない）。呼び出し元が出し分ける。
 // 内部メモ・内部記録の変化は、プレビューと同じく既定で隠し、選んだときだけ出す。
 // 項目 ID・要求 ID は画面に出さない（項目は名前で、判断の要求は名前と項番号で見分ける）。
@@ -20,6 +22,7 @@ import { LoadingIndicator } from '@/components/ui/PageLoading';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { formatDateTime } from '@/lib/datetime';
 import { useSsbjLatestReviewRequest } from '../hooks/useSsbjLatestReviewRequest';
+import { useSsbjVersionCompareSeen } from '../hooks/useSsbjVersionCompareSeen';
 import { useSsbjVersionPair } from '../hooks/useSsbjVersionPair';
 import type { SsbjVersionSummary } from '../services/versionExportService';
 import { toSsbjDisclosedSnapshot } from '../utils/disclosedSnapshot';
@@ -103,7 +106,6 @@ export const SsbjVersionCompare = ({ reportId, versions }: { reportId: string; v
   const [openCount, setOpenCount] = useState(0);
   const [selection, setSelection] = useState<{ fromId: string; toId: string } | null>(null);
   const [showInternal, setShowInternal] = useState(false);
-  const [seenKeys, setSeenKeys] = useState<ReadonlySet<string>>(new Set());
   const request = useSsbjLatestReviewRequest(isOpen ? reportId : null, openCount);
   const defaults = request.isLoading ? null : defaultSsbjCompareVersions(versions, request.requestedAt);
   // 選んだ版が保存履歴から消えていれば（読み直しなど）、既定の組に戻す。
@@ -117,6 +119,7 @@ export const SsbjVersionCompare = ({ reportId, versions }: { reportId: string; v
   const toId = ordered?.toId ?? null;
   const sameVersion = fromId !== null && fromId === toId;
   const pair = useSsbjVersionPair(isOpen && !sameVersion ? reportId : null, fromId, toId);
+  const seen = useSsbjVersionCompareSeen(isOpen && !sameVersion ? reportId : null, fromId, toId);
 
   const diff = useMemo(() => {
     if (!pair.before || !pair.after) return null;
@@ -130,17 +133,8 @@ export const SsbjVersionCompare = ({ reportId, versions }: { reportId: string; v
 
   const numberOf = (id: string | null) => versions.find(version => version.id === id)?.versionNumber ?? '';
   const changes = diff && diff !== 'unsupported' ? diff.changes : [];
-  const seenCount = changes.filter(change => seenKeys.has(change.key)).length;
-  const select = (next: { fromId: string; toId: string }) => {
-    setSelection(next);
-    setSeenKeys(new Set());
-  };
-  const markSeen = (key: string, seen: boolean) => setSeenKeys(current => {
-    const next = new Set(current);
-    if (seen) next.add(key);
-    else next.delete(key);
-    return next;
-  });
+  // 今の差分にある項目の印だけを数える（内部メモの変化を隠している間の項目などは数えない）。
+  const seenCount = changes.filter(change => seen.seenKeys.has(change.key)).length;
 
   return (
     <Card id="ssbj-version-compare" data-testid="ssbj-version-compare">
@@ -166,7 +160,7 @@ export const SsbjVersionCompare = ({ reportId, versions }: { reportId: string; v
                     <Label htmlFor={`ssbj-compare-${side}`}>{side === 'fromId' ? '前の版' : '後の版'}</Label>
                     <Select
                       value={(side === 'fromId' ? fromId : toId) ?? undefined}
-                      onValueChange={value => fromId && toId && select({ fromId, toId, [side]: value })}
+                      onValueChange={value => fromId && toId && setSelection({ fromId, toId, [side]: value })}
                     >
                       <SelectTrigger id={`ssbj-compare-${side}`} className="w-full"><SelectValue /></SelectTrigger>
                       <SelectContent>
@@ -212,6 +206,11 @@ export const SsbjVersionCompare = ({ reportId, versions }: { reportId: string; v
                   <p data-testid="ssbj-compare-summary" className="m-0 text-sm font-semibold">
                     版 {numberOf(fromId)} → 版 {numberOf(toId)} ・ 変更 {changes.length} 項目
                     {changes.length > 0 && <span className="ml-2 font-normal text-text-muted">（見た {seenCount} / {changes.length}）</span>}
+                    {seenCount > 0 && (
+                      <Button type="button" size="xs" variant="link" className="ml-2 h-auto p-0 font-normal" onClick={seen.clearSeen}>
+                        見た印をすべて外す
+                      </Button>
+                    )}
                   </p>
                   {diff.uncompared.length > 0 && (
                     <p className="m-0 text-xs text-warning">
@@ -226,8 +225,8 @@ export const SsbjVersionCompare = ({ reportId, versions }: { reportId: string; v
                         <ChangeItem
                           key={change.key}
                           change={change}
-                          seen={seenKeys.has(change.key)}
-                          onSeenChange={seen => markSeen(change.key, seen)}
+                          seen={seen.seenKeys.has(change.key)}
+                          onSeenChange={checked => seen.setSeen(change.key, checked)}
                         />
                       ))}
                     </ul>
