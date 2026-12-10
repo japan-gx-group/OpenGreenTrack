@@ -181,3 +181,34 @@ export const isSsbjNarrativeFormDirty = (
     normalizeSsbjNarrativeTemplateInput(itemId, values.templateInput),
     normalizeSsbjNarrativeTemplateInput(itemId, savedTemplateInput),
   );
+
+/**
+ * 文章の状態が「済み」か（入力済みか非該当）。「非該当」も、該当しないと決めた（状態が決まった）ので済みとする。
+ * 進み具合（utils/reportProgress.ts）・目次・「保存して次へ」が同じ数え方を使う。
+ */
+export const ssbjNarrativeStateIsDone = (state: SsbjFieldState): boolean =>
+  state === 'answered' || state === 'not_applicable';
+
+/**
+ * 進み具合に数える文章の項目か（要求に答える項目）。企業固有の補足は任意なので数えない。
+ * 進み具合（utils/reportProgress.ts）・目次・「保存して次へ」が同じ対象を使う。
+ */
+export const ssbjNarrativeItemCountsForProgress = (item: SsbjNarrativeItem): boolean => item.kind === 'requirement';
+
+/**
+ * 「保存して次へ」で次に開く項目。画面の並び（章の順・マスターの順）で current より後ろにある、
+ * 済みでない（入力済みでも非該当でもない）要求の項目のうち最初のもの。無ければ null（最後まで書き終えた）。
+ * 数え方は進み具合と同じ。任意の企業固有の補足と、マスターに無い項目（item が null。編集できない）は飛ばす。
+ */
+export const ssbjNextNarrativeToEdit = (
+  entries: readonly SsbjNarrativeEntry[],
+  current: SsbjItemId,
+): SsbjItemId | null => {
+  const index = entries.findIndex(entry => entry.itemId === current);
+  if (index < 0) return null;
+  const next = entries.slice(index + 1).find(entry =>
+    entry.item !== null
+    && ssbjNarrativeItemCountsForProgress(entry.item)
+    && !ssbjNarrativeStateIsDone(entry.text.disclosure.state));
+  return next?.itemId ?? null;
+};

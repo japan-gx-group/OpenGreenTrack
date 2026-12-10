@@ -11,8 +11,14 @@
 // 2 画面エディタの右のプレビューと結ぶため、カードの中にフォーカスが入ったら onActivate で親に知らせ、扱っている間（isActive）は
 // 枠で目立たせる。右のプレビューで押された（editRequest）ら、このカードへ移って編集を始める（編集させないときは移るだけ）。
 // 編集中は、開示する文章の字数を上限と並べて出す。
+// 本文の欄は状態にかかわらず書ける。書き始めると状態が「入力済み」になる（useSsbjNarrativeForm の setText）。
+// 本文の欄には、状態にかかわらず入力中の本文を出す。「未確認」「非該当」にしても前の本文を隠さない
+// （隠したまま書き始めると、前の本文が知らせなしに新しい文字で置き換わるため）。そのとき本文が保存されないことは欄の下で知らせる。
+// 「保存して次へ」で保存したら、親（onSaveAndNext）が次の項目の編集を開く。親は ref の openForEdit で、
+// その項目へ移って編集を始めさせる。編集中は Ctrl+S（Mac は ⌘S）で保存し、何も変えていなければ Esc で編集をやめる。
+// 日本語入力の変換中のキー（変換の取り消しの Esc など）は変換の操作なので、保存・編集の終了には使わない。
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useImperativeHandle, useRef, useState, type KeyboardEvent, type Ref } from 'react';
 import { ListChecks, Pencil } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -28,7 +34,9 @@ import {
   isSsbjNarrativeFormDirty,
   normalizeSsbjNarrativeInput,
   ssbjTemplatePlaceholders,
+  toSsbjNarrativeFormValues,
   type SsbjNarrativeEntry,
+  type SsbjNarrativeFormValues,
 } from '../utils/narrative';
 import {
   describeSsbjNarrativeTemplateInput,
@@ -56,13 +64,33 @@ interface SsbjNarrativeItemCardProps {
   onActivate?: (itemId: SsbjItemId) => void;
   /** 右のプレビューで押された項目。seq は押すたびに増える。 */
   editRequest?: { itemId: SsbjItemId; seq: number } | null;
+  /** 「保存して次へ」で保存できたときに呼ぶ。無いときはボタンを出さない。 */
+  onSaveAndNext?: (itemId: SsbjItemId) => void;
+  /** 親が「保存して次へ」の次の項目の編集を開くための操作。 */
+  ref?: Ref<SsbjNarrativeItemCardHandle>;
 }
 
+export interface SsbjNarrativeItemCardHandle {
+  /** この項目へ移って編集を始め、本文の欄に入る。編集できない項目・編集中の項目では何もしない。 */
+  openForEdit: () => void;
+}
+
+const isSaveShortcut = (event: KeyboardEvent) =>
+  (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 's';
+
 export const SsbjNarrativeItemCard = ({
-  entry, onSave, readOnly = false, onDraftChange, onDirtyChange, isActive = false, onActivate, editRequest = null,
+  entry,
+  onSave,
+  readOnly = false,
+  onDraftChange,
+  onDirtyChange,
+  isActive = false,
+  onActivate,
+  editRequest = null,
+  onSaveAndNext,
+  ref,
 }: SsbjNarrativeItemCardProps) => {
   const id = useId();
-  const cardRef = useRef<HTMLDivElement>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [isChoosing, setIsChoosing] = useState(false);
   // 受け取り済みの editRequest の seq（最初に描いたときに来ていた依頼は受け取り済みとみなす）。
@@ -77,7 +105,22 @@ export const SsbjNarrativeItemCard = ({
   const choiceTemplate = entry.item ? findSsbjNarrativeChoiceTemplate(itemId) : undefined;
   const chosen = describeSsbjNarrativeTemplateInput(itemId, entry.templateInput);
   const hasStaleChoice = entry.templateInput != null && !isCurrentSsbjNarrativeTemplateInput(entry.templateInput);
-  const finishIfSaved = (saved: boolean) => { if (saved) setIsEditing(false); };
+  const cardRef = useRef<HTMLDivElement>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  // 「保存して次へ」で保存を始めたか。確認のダイアログを挟んで保存したときも、次の項目へ移るために覚えておく。
+  const nextAfterSaveRef = useRef(false);
+  // 編集を始めたときの内容（Esc で編集をやめてよいか＝何も変えていないかを見るため）。
+  const [startValues, setStartValues] = useState<SsbjNarrativeFormValues | null>(null);
+  // 親に頼まれて編集を始めたとき、本文の欄に入る。
+  const focusOnOpenRef = useRef(false);
+  const finishIfSaved = (saved: boolean) => {
+    if (!saved) return;
+    setIsEditing(false);
+    if (nextAfterSaveRef.current) {
+      nextAfterSaveRef.current = false;
+      onSaveAndNext?.(itemId);
+    }
+  };
 
   // 編集中の内容を親へ渡す（プレビューにその場で反映する）。編集をやめたら取り消す。
   useEffect(() => {
@@ -92,18 +135,25 @@ export const SsbjNarrativeItemCard = ({
     return () => onDirtyChange?.(itemId, false);
   }, [isDirty, itemId, onDirtyChange]);
 
-  const startEdit = () => {
+  // 編集を始める（state だけを変える。描画の中からも呼ぶので ref には触らない）。
+  const beginEdit = () => {
     form.reset(entry.text, entry.templateInput);
+    setStartValues(toSsbjNarrativeFormValues(entry.text, entry.templateInput));
     setIsChoosing(entry.templateInput != null);
     setIsEditing(true);
+  };
+  const startEdit = () => {
+    nextAfterSaveRef.current = false;
+    beginEdit();
   };
 
   // 右のプレビューで押されたら、描画の中で編集を始める（props の変化に合わせて state を変える React の書き方）。
   // 移る・フォーカスするのは、描き終えてから下の effect で行う。
+  // 「保存して次へ」の印（nextAfterSaveRef）は、保存の操作ごとに付け直すので、ここでは戻さなくてよい。
   const isRequested = editRequest !== null && editRequest.itemId === itemId && editRequest.seq !== handledSeq;
   if (isRequested) {
     setHandledSeq(editRequest.seq);
-    if (!isEditing && !readOnly && entry.item) startEdit();
+    if (!isEditing && !readOnly && entry.item) beginEdit();
   }
   useEffect(() => {
     const card = cardRef.current;
@@ -115,13 +165,55 @@ export const SsbjNarrativeItemCard = ({
     card.scrollIntoView?.({ block: 'start', behavior: ssbjScrollBehavior() });
   }, [handledSeq, id]);
 
+  // 親から頼まれたら（「保存して次へ」の次の項目）、この項目へ移って編集を始め、本文の欄に入る。
+  const canEdit = entry.item !== null && entry.item !== undefined && !readOnly;
+  useImperativeHandle(ref, () => ({
+    openForEdit: () => {
+      if (!canEdit || isEditing) return;
+      focusOnOpenRef.current = true;
+      startEdit();
+      cardRef.current?.scrollIntoView?.({ block: 'start', behavior: ssbjScrollBehavior() });
+    },
+  }));
+  useEffect(() => {
+    if (!isEditing || !focusOnOpenRef.current) return;
+    focusOnOpenRef.current = false;
+    textRef.current?.focus({ preventScroll: true });
+  }, [isEditing]);
+
+  const saveAndNext = () => {
+    nextAfterSaveRef.current = true;
+    void form.submit().then(saved => {
+      // 確認のダイアログを待っている（false）ときは、確認して保存したときに finishIfSaved が次へ移る。
+      if (saved) finishIfSaved(true);
+    });
+  };
+
+  const onFormKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
+    // 変換中のキーは変換の操作なので何もしない（SearchableSelect と同じ判定）。
+    // isComposing に加えて keyCode 229 も見るのは、変換確定直後の keydown を isComposing=false・keyCode=229 で届けるブラウザがあるため。
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (isSaveShortcut(event)) {
+      event.preventDefault();
+      nextAfterSaveRef.current = false;
+      void form.submit().then(finishIfSaved);
+      return;
+    }
+    // Esc は、何も変えていないときだけ編集をやめる（書いた内容を黙って捨てない）。
+    if (event.key === 'Escape' && !form.isSaving && startValues !== null
+      && JSON.stringify(startValues) === JSON.stringify(form.values)) {
+      event.preventDefault();
+      setIsEditing(false);
+    }
+  };
+
   return (
     <Card
       ref={cardRef}
       data-testid="ssbj-narrative-item"
       data-active={isActive || undefined}
       tabIndex={-1}
-      className={isActive ? 'ring-2 ring-primary' : undefined}
+      className={isActive ? 'scroll-mt-4 ring-2 ring-primary' : 'scroll-mt-4'}
       onFocus={() => onActivate?.(itemId)}
     >
       <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
@@ -165,7 +257,8 @@ export const SsbjNarrativeItemCard = ({
       {isEditing ? (
         <form
           className="flex flex-col gap-3"
-          onSubmit={event => void form.submit(event).then(finishIfSaved)}
+          onSubmit={event => { nextAfterSaveRef.current = false; void form.submit(event).then(finishIfSaved); }}
+          onKeyDown={onFormKeyDown}
         >
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={`${id}-state`}>開示する文章の状態</Label>
@@ -206,23 +299,29 @@ export const SsbjNarrativeItemCard = ({
                 input={form.values.templateInput}
                 onChange={form.setTemplateInput}
                 onInsert={form.insertDraft}
-                hasBody={isTextEnabled && form.values.text.trim() !== ''}
+                hasBody={form.values.text.trim() !== ''}
                 disabled={form.isSaving}
               />
             )}
             <Textarea
               id={`${id}-text`}
+              ref={textRef}
               aria-label="開示する文章"
               rows={4}
               maxLength={SSBJ_NARRATIVE_TEXT_MAX_LENGTH}
-              placeholder={isTextEnabled ? '開示に載せる文章を入力してください' : '状態を「入力済み」にすると入力できます'}
-              value={isTextEnabled ? form.values.text : ''}
-              disabled={form.isSaving || !isTextEnabled}
+              placeholder={isTextEnabled ? '開示に載せる文章を入力してください' : '書き始めると、状態が「入力済み」になります'}
+              value={form.values.text}
+              disabled={form.isSaving}
               onChange={event => form.setText(event.target.value)}
             />
             {isTextEnabled && (
               <p data-testid="ssbj-narrative-text-length" className="m-0 text-right text-xs text-text-muted">
                 {form.values.text.length} / {SSBJ_NARRATIVE_TEXT_MAX_LENGTH} 字
+              </p>
+            )}
+            {!isTextEnabled && form.values.text.trim() !== '' && (
+              <p data-testid="ssbj-narrative-text-not-saved" className="m-0 text-xs text-warning">
+                状態が「{SSBJ_FIELD_STATE_LABELS[form.values.state]}」のため、この本文は保存されません。書き足すと「{SSBJ_FIELD_STATE_LABELS.answered}」になります。
               </p>
             )}
             {placeholders.length > 0 && (
@@ -246,10 +345,16 @@ export const SsbjNarrativeItemCard = ({
               {form.errors.map(error => <li key={error}>{error}</li>)}
             </ul>
           )}
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <span className="mr-auto text-xs text-text-muted">Ctrl+S（Mac は ⌘S）で保存</span>
             <Button type="button" variant="outline" disabled={form.isSaving} onClick={() => setIsEditing(false)}>
               キャンセル
             </Button>
+            {onSaveAndNext && (
+              <Button type="button" variant="outline" disabled={form.isSaving} onClick={saveAndNext}>
+                保存して次へ
+              </Button>
+            )}
             <Button type="submit" disabled={form.isSaving}>{form.isSaving ? '保存中...' : '保存'}</Button>
           </div>
           <Dialog open={form.isConfirmingUneditedDraft} onOpenChange={open => { if (!open) form.cancelUneditedDraft(); }}>
@@ -266,7 +371,7 @@ export const SsbjNarrativeItemCard = ({
                 </DialogDescription>
               </DialogHeader>
               <DialogFooter>
-                <Button type="button" variant="outline" onClick={form.cancelUneditedDraft}>編集に戻る</Button>
+                <Button type="button" variant="outline" onClick={() => { nextAfterSaveRef.current = false; form.cancelUneditedDraft(); }}>編集に戻る</Button>
                 <Button type="button" onClick={() => void form.confirmUneditedDraft().then(finishIfSaved)}>
                   このまま保存
                 </Button>
@@ -283,13 +388,13 @@ export const SsbjNarrativeItemCard = ({
                       「{SSBJ_FIELD_STATE_LABELS[form.values.state]}」で保存すると、本文は保存されず空になります。書きかけの文章を残す場合は、内部メモに移してから保存してください。
                     </p>
                     <p className="m-0">
-                      「編集に戻る」を押すと、保存せずに編集へ戻ります。状態を「{SSBJ_FIELD_STATE_LABELS.answered}」に戻すと、入力した文章が表示されます。
+                      「編集に戻る」を押すと、保存せずに編集へ戻ります（入力した文章はそのまま残ります）。本文を保存するときは、状態を「{SSBJ_FIELD_STATE_LABELS.answered}」にしてください。
                     </p>
                   </div>
                 </DialogDescription>
               </DialogHeader>
               <DialogFooter>
-                <Button type="button" variant="outline" onClick={form.cancelDiscard}>編集に戻る</Button>
+                <Button type="button" variant="outline" onClick={() => { nextAfterSaveRef.current = false; form.cancelDiscard(); }}>編集に戻る</Button>
                 <Button type="button" variant="destructive" onClick={() => void form.confirmDiscard().then(finishIfSaved)}>
                   本文を空にして保存
                 </Button>
