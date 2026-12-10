@@ -53,6 +53,7 @@ vi.mock('../../services/memberRoleService', async importOriginal => ({
 
 import {
   fictionalOgtCandidates,
+  fictionalReductionTarget,
   fictionalSnapshot,
   fictionalSupplierReferences,
 } from '../../__fixtures__/fictionalReport';
@@ -486,6 +487,7 @@ describe('SsbjReportDetail（依頼の前の点検表）', () => {
       candidates: fictionalOgtCandidates.map(candidate => (candidate.scope === 1 && candidate.scope3CategoryId === null
         ? { ...candidate, value: { state: 'answered', value: '999.000' } } as typeof candidate : candidate)),
       suppliers: fictionalSupplierReferences,
+      reductionTarget: fictionalReductionTarget,
     });
     const { container } = await renderWithOverview();
 
