@@ -1,6 +1,6 @@
 'use client';
 
-// 四本柱の文章の選択式テンプレート（試行版）の入力欄。選択肢と補足入力から下書きを作り、本文に入れる。
+// ガバナンス・戦略等の文章の選択式テンプレート（試行版）の入力欄。選択肢と補足入力から下書きを作り、本文に入れる。
 // 下書きは利用者が選んだ値だけから作り、選んでいない欄は【 】のまま残す（utils/narrativeTemplateChoice.ts）。
 // テンプレートを使っても開示内容は確定しないこと（本文は自社の事実に照らして編集し、利用者が保存・確認する）を画面に出す。
 // 本文が書いてあるときは、下書きを後ろに足すだけで、自由入力の本文を上書きしない。
@@ -64,8 +64,7 @@ export const SsbjNarrativeTemplateChoices = ({
   return (
     <div data-testid="ssbj-template-choices" className="flex flex-col gap-3 rounded-md border border-border px-3 py-3">
       <p role="note" className="m-0 text-xs text-text-muted">
-        選択肢から作るのは<strong>下書き</strong>です。テンプレートを使っても、開示する内容は自動では確定しません。
-        下書きを自社の事実と根拠に照らして書き直し、保存してください（試行版の選択肢で、外部の監修は受けていません）。
+        選択肢から作るのは<strong>下書き</strong>です。テンプレートを使っても、開示する内容は自動では確定しません。下書きを自社の事実と根拠に照らして書き直し、保存してください（試行版の選択肢で、外部の監修は受けていません）。
       </p>
       {isStale && (
         <p className="m-0 text-xs text-warning">
@@ -102,9 +101,9 @@ export const SsbjNarrativeTemplateChoices = ({
                 disabled={disabled}
                 onChange={event => setChoice(slot.id, event.target.value)}
               >
-                <option value="">選んでいません</option>
+                <option value="">未選択</option>
                 {slot.options.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
-                {slot.allowOther && <option value={SSBJ_TEMPLATE_OTHER_OPTION_ID}>その他（入力する）</option>}
+                {slot.allowOther && <option value={SSBJ_TEMPLATE_OTHER_OPTION_ID}>その他（自由入力）</option>}
               </select>
               {slot.allowOther && choice === SSBJ_TEMPLATE_OTHER_OPTION_ID && (
                 <Input
@@ -121,19 +120,19 @@ export const SsbjNarrativeTemplateChoices = ({
         })}
       </div>
       <div className="flex flex-col gap-1">
-        <p className="m-0 text-xs font-semibold text-text-muted">下書き（本文に入れるまで保存されません）</p>
+        <p className="m-0 text-xs font-semibold text-text-muted">下書き（本文に挿入するまで保存されません）</p>
         <p data-testid="ssbj-template-draft" className="m-0 rounded-md bg-bg-subtle px-3 py-2 text-sm whitespace-pre-wrap">
           {draft}
         </p>
         {unfilled.length > 0 && (
           <p className="m-0 text-xs text-warning">
-            まだ選んでいない欄（【 】のまま入ります）: {unfilled.join('、')}
+            未選択の欄（【 】のまま入ります）: {unfilled.join('、')}
           </p>
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => onInsert(draft)}>
-          {hasBody ? '下書きを本文の後ろに追加' : '下書きを本文に入れる'}
+          {hasBody ? '下書きを本文の末尾に追加' : '下書きを本文に挿入'}
         </Button>
         {hasBody && <span className="text-xs text-text-muted">今の本文は消さずに残します</span>}
       </div>

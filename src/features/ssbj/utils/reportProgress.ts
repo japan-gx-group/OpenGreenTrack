@@ -5,7 +5,7 @@
 
 import type { SsbjNarrative, SsbjSnapshotSections } from '../types';
 import { ssbjJudgementEntries, ssbjJudgementStatus } from './judgement';
-import { ssbjTemplatePlaceholders } from './narrative';
+import { ssbjNarrativeItemCountsForProgress, ssbjTemplatePlaceholders } from './narrative';
 import { SSBJ_NARRATIVE_ITEMS } from './requirementMaster';
 
 /**
@@ -66,7 +66,7 @@ export const ssbjReportProgress = (sections: Partial<SsbjSnapshotSections>): Ssb
     placeholders: narratives.filter(hasPlaceholder).length,
   };
   for (const item of SSBJ_NARRATIVE_ITEMS) {
-    if (item.kind !== 'requirement') continue;
+    if (!ssbjNarrativeItemCountsForProgress(item)) continue;
     narrativeProgress.total += 1;
     const state = byItem.get(item.id)?.text.disclosure.state ?? 'unanswered';
     if (state === 'answered') narrativeProgress.answered += 1;
@@ -74,6 +74,7 @@ export const ssbjReportProgress = (sections: Partial<SsbjSnapshotSections>): Ssb
     else if (state === 'unconfirmed') narrativeProgress.unconfirmed += 1;
     else narrativeProgress.unanswered += 1;
   }
+  // 済み = 入力済み＋非該当（utils/narrative.ts の ssbjNarrativeStateIsDone と同じ数え方）。
   narrativeProgress.done = narrativeProgress.answered + narrativeProgress.notApplicable;
 
   const judgementProgress: SsbjJudgementProgress = { total: 0, decided: 0, needsReview: 0, undecided: 0 };
