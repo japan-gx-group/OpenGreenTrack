@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ssbjReportRoute } from '../reportRoute';
+import { isSsbjPrintPath, ssbjReportRoute } from '../reportRoute';
 
 // レイアウトの下の選択中のセグメントから、今いる画面と印刷ビューかを決める。
 
@@ -15,5 +15,16 @@ describe('ssbjReportRoute', () => {
     expect(ssbjReportRoute(['preview'])).toEqual({ current: 'preview', isPrint: false });
     expect(ssbjReportRoute(['preview', 'print'])).toEqual({ current: 'preview', isPrint: true });
     expect(ssbjReportRoute(['(group)', 'preview', 'print', '__PAGE__?{}'])).toEqual({ current: 'preview', isPrint: true });
+  });
+});
+
+describe('isSsbjPrintPath', () => {
+  it('URL のパスから、プレビューの印刷ビューだけを見分ける', () => {
+    expect(isSsbjPrintPath('/ssbj/5b1f0000-0000-4000-8000-000000000001/preview/print')).toBe(true);
+    expect(isSsbjPrintPath('/ssbj/5b1f0000-0000-4000-8000-000000000001/preview/print/')).toBe(true);
+    expect(isSsbjPrintPath('/ssbj/5b1f0000-0000-4000-8000-000000000001/preview')).toBe(false);
+    expect(isSsbjPrintPath('/ssbj/5b1f0000-0000-4000-8000-000000000001/narratives')).toBe(false);
+    expect(isSsbjPrintPath('/ssbj')).toBe(false);
+    expect(isSsbjPrintPath('/reports/print')).toBe(false);
   });
 });

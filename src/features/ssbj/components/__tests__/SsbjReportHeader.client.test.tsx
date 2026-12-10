@@ -122,6 +122,23 @@ describe('SsbjReportHeader（差戻しの帯）', () => {
     expect(Array.from(notice?.querySelectorAll('a') ?? []).map(a => a.getAttribute('href'))).toEqual([`/ssbj/${REPORT_ID}`]);
   });
 
+  it('タブの箱は md 以上で上のバーのすぐ下に固定し、差戻しの帯は固定の外（タブの下）に出す', async () => {
+    vi.mocked(getMySsbjRole).mockResolvedValue('editor');
+    vi.mocked(getLatestSsbjStatusChange).mockResolvedValue(REOPEN);
+    const container = await renderHeader();
+
+    const bar = container.querySelector('[data-testid="ssbj-report-tabs-bar"]')!;
+    expect(bar.classList).toContain('md:sticky');
+    expect(bar.classList).toContain('md:top-(--ssbj-top-bar-height,0px)');
+    expect(bar.classList).toContain('bg-bg-main');
+    expect(bar.querySelector('[data-testid="ssbj-report-tabs"]')).not.toBeNull();
+    expect(bar.querySelector('[data-testid="ssbj-reopen-notice"]')).toBeNull();
+    const notice = container.querySelector('[data-testid="ssbj-reopen-notice"]')!;
+    expect(bar.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // sticky は親の箱の中でしか付いてこないので、外側の箱は箱を作らない（display: contents）。
+    expect(container.querySelector('[data-testid="ssbj-report-header"]')?.classList).toContain('contents');
+  });
+
   it('印刷ビューには帯を出さず、操作履歴も読まない', async () => {
     vi.mocked(getMySsbjRole).mockResolvedValue('editor');
     vi.mocked(getLatestSsbjStatusChange).mockResolvedValue(REOPEN);

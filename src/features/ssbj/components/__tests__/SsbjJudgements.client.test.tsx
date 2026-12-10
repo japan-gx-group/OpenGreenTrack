@@ -111,6 +111,14 @@ describe('SsbjJudgements', () => {
     expect(rowOf('REQ-GEN-001').textContent).toContain('根拠が未入力');
   });
 
+  it('件数・絞り込みの帯は、md 以上で固定した上のバーとタブのすぐ下に付いてくる', async () => {
+    rendered = render(<SsbjJudgements reportId={report.id} />);
+    await settle();
+    const toolbar = document.querySelector('[data-testid="ssbj-judgement-toolbar"]')!;
+    expect(toolbar.classList).toContain('md:sticky');
+    expect(toolbar.classList).toContain('md:top-(--ssbj-sticky-top,0px)');
+  });
+
   it('未判断・要確認・判断済み、リスク・機会に関連する要求で絞り込める', async () => {
     rendered = render(<SsbjJudgements reportId={report.id} />);
     await settle();

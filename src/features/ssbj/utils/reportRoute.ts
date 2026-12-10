@@ -9,3 +9,9 @@ export const ssbjReportRoute = (segments: readonly string[]): SsbjReportRoute =>
   const names = segments.filter(segment => !segment.startsWith('(') && !segment.startsWith('__'));
   return { current: names[0] ?? '', isPrint: names[0] === 'preview' && names[1] === 'print' };
 };
+
+/**
+ * URL のパスが印刷ビュー（/ssbj/[reportId]/preview/print）か。レイアウトの外（画面上部の細いバー。components/layout/AppTopBar）で、
+ * 選択中のセグメントを読めないところから使う（印刷ビューは全画面に重ねるので、上のバーを固定しない）。
+ */
+export const isSsbjPrintPath = (pathname: string): boolean => /^\/ssbj\/[^/]+\/preview\/print\/?$/.test(pathname);

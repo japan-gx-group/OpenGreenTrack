@@ -509,6 +509,7 @@ describe('SsbjNarratives（保存していない文章があるまま画面を�
     expect(beforeUnloadPrevented()).toBe(false);
   });
 
+  // 編集中のカードは 1 つなので、未保存の数は 1 まで（2 つ目を開く前に、前のカードを閉じるか確かめる）。
   it('書き換えると見出しの横に「未保存 n」を出し、タブを閉じる・再読み込みを止める。キャンセルすると消える', async () => {
     rendered = render(<SsbjNarratives reportId={report.id} />);
     await settle();
@@ -516,14 +517,9 @@ describe('SsbjNarratives（保存していない文章があるまま画面を�
     click(buttonIn(first, '編集'));
     setTextareaValue(first.querySelector<HTMLTextAreaElement>('textarea[aria-label="開示する文章"]')!, '書きかけの文章');
     expect(unsavedBadge()?.textContent).toBe('未保存 1');
-    const second = cardOf('経営者の役割');
-    click(buttonIn(second, '編集'));
-    setSelectValue(second.querySelector('select')!, 'unconfirmed');
-    expect(unsavedBadge()?.textContent).toBe('未保存 2');
     expect(beforeUnloadPrevented()).toBe(true);
 
     click(buttonIn(first, 'キャンセル'));
-    click(buttonIn(second, 'キャンセル'));
     expect(unsavedBadge()).toBeNull();
     expect(beforeUnloadPrevented()).toBe(false);
   });
@@ -771,6 +767,146 @@ describe('SsbjNarratives（書き始めれば入力済み・保存して次へ�
   });
 });
 
+describe('SsbjNarratives（編集中のカードは 1 つ）', () => {
+  const textareaOf = (card: HTMLElement) => card.querySelector<HTMLTextAreaElement>('textarea[aria-label="開示する文章"]');
+  const editingCards = () => cards().filter(card => textareaOf(card) !== null).map(card => card.querySelector('h3')?.textContent);
+  const editingInPreview = () =>
+    Array.from(document.querySelectorAll('[data-testid="ssbj-editor-preview"] [data-ssbj-item-id]'))
+      .filter(element => element.textContent?.includes('編集中'))
+      .map(element => element.getAttribute('data-ssbj-item-id'));
+  const switchDialog = () => document.querySelector<HTMLElement>('[data-testid="ssbj-unsaved-changes-dialog"]');
+  const preview = () => document.querySelector('[data-testid="ssbj-editor-preview"]')?.textContent ?? '';
+  const previewButton = (itemId: string) => document.querySelector<HTMLElement>(
+    `[data-testid="ssbj-editor-preview"] [data-ssbj-item-id="${itemId}"] button`,
+  )!;
+
+  it('変更の無いカードを編集しているときに別のカードの「編集」を押すと、前のカードを閉じてから開く', async () => {
+    rendered = render(<SsbjNarratives reportId={report.id} />);
+    await settle();
+    click(buttonIn(cardOf('監督する機関・責任者'), '編集'));
+    await settle();
+    expect(editingInPreview()).toEqual(['governance.oversight_body']);
+
+    click(buttonIn(cardOf('経営者の役割'), '編集'));
+    await settle();
+    expect(switchDialog()).toBeNull();
+    expect(editingCards()).toEqual(['経営者の役割']);
+    expect(editingInPreview()).toEqual(['governance.management_role']);
+    // 前のカードを閉じて位置が動くので、開いたカードの文章の欄へ移る。
+    expect(document.activeElement).toBe(textareaOf(cardOf('経営者の役割')));
+  });
+
+  it('ほかに編集中のカードが無ければ、「編集」はその場で開く（欄へは移らない）', async () => {
+    rendered = render(<SsbjNarratives reportId={report.id} />);
+    await settle();
+    click(buttonIn(cardOf('経営者の役割'), '編集'));
+    expect(editingCards()).toEqual(['経営者の役割']);
+    expect(document.activeElement).not.toBe(textareaOf(cardOf('経営者の役割')));
+  });
+
+  it('変更のあるカードがあるときに別のカードを開こうとすると確認を出し、「編集に戻る」では書きかけを残して開かない', async () => {
+    rendered = render(<SsbjNarratives reportId={report.id} />);
+    await settle();
+    const first = cardOf('監督する機関・責任者');
+    click(buttonIn(first, '編集'));
+    setTextareaValue(textareaOf(first)!, '書きかけの文章');
+
+    click(buttonIn(cardOf('経営者の役割'), '編集'));
+    await settle();
+    expect(switchDialog()?.textContent).toContain('「監督する機関・責任者」の文章が保存されていません。');
+    expect(editingCards()).toEqual(['監督する機関・責任者']);
+
+    click(buttonIn(switchDialog()!, '編集に戻る'));
+    await settle();
+    expect(switchDialog()).toBeNull();
+    expect(editingCards()).toEqual(['監督する機関・責任者']);
+    expect(textareaOf(cardOf('監督する機関・責任者'))?.value).toBe('書きかけの文章');
+    expect(saveSsbjNarrative).not.toHaveBeenCalled();
+  });
+
+  it('「破棄して移動」で、前のカードの変更を捨てて閉じ、新しいカードを開く', async () => {
+    rendered = render(<SsbjNarratives reportId={report.id} />);
+    await settle();
+    const first = cardOf('監督する機関・責任者');
+    click(buttonIn(first, '編集'));
+    setTextareaValue(textareaOf(first)!, '書きかけの文章');
+
+    click(buttonIn(cardOf('経営者の役割'), '編集'));
+    await settle();
+    click(buttonIn(switchDialog()!, '破棄して移動'));
+    await settle();
+    expect(switchDialog()).toBeNull();
+    expect(editingCards()).toEqual(['経営者の役割']);
+    expect(cardOf('監督する機関・責任者').textContent).toContain('当社では、取締役会が気候関連のリスク及び機会を監督している。');
+    expect(cardOf('監督する機関・責任者').textContent).not.toContain('書きかけの文章');
+    expect(document.querySelector('[data-testid="ssbj-narratives-unsaved-count"]')).toBeNull();
+    expect(editingInPreview()).toEqual(['governance.management_role']);
+    expect(preview()).not.toContain('書きかけの文章');
+    expect(saveSsbjNarrative).not.toHaveBeenCalled();
+
+    // 捨てたカードを開き直すと、保存済みの内容から始まる。
+    click(buttonIn(cardOf('監督する機関・責任者'), '編集'));
+    await settle();
+    expect(textareaOf(cardOf('監督する機関・責任者'))?.value).toBe('当社では、取締役会が気候関連のリスク及び機会を監督している。');
+  });
+
+  it('右のプレビューの項目を押したときも、前のカードを閉じる（変更があれば確かめてから開く）', async () => {
+    rendered = render(<SsbjNarratives reportId={report.id} />);
+    await settle();
+    click(buttonIn(cardOf('監督する機関・責任者'), '編集'));
+    await settle();
+    click(previewButton('governance.management_role'));
+    await settle();
+    expect(editingCards()).toEqual(['経営者の役割']);
+    expect(document.activeElement).toBe(textareaOf(cardOf('経営者の役割')));
+
+    setTextareaValue(textareaOf(cardOf('経営者の役割'))!, '書きかけの文章');
+    click(previewButton('governance.oversight_body'));
+    await settle();
+    expect(switchDialog()?.textContent).toContain('「経営者の役割」の文章が保存されていません。');
+    expect(editingCards()).toEqual(['経営者の役割']);
+    click(buttonIn(switchDialog()!, '破棄して移動'));
+    await settle();
+    expect(editingCards()).toEqual(['監督する機関・責任者']);
+    expect(editingInPreview()).toEqual(['governance.oversight_body']);
+    expect(document.activeElement).toBe(textareaOf(cardOf('監督する機関・責任者')));
+  });
+
+  it('「保存して次へ」で次の項目を開いても、編集中のカードは 1 つ', async () => {
+    vi.mocked(saveSsbjNarrative).mockImplementation(async (_report, itemId, text) => ({ itemId, text }));
+    rendered = render(<SsbjNarratives reportId={report.id} />);
+    await settle();
+    const card = cardOf('監督のための情報の入手方法と頻度');
+    click(buttonIn(card, '編集'));
+    setTextareaValue(textareaOf(card)!, '年 2 回報告を受ける。');
+    await act(async () => { click(buttonIn(card, '保存して次へ')); });
+    await settle();
+    expect(switchDialog()).toBeNull();
+    expect(editingCards()).toEqual(['経営者の役割']);
+    expect(editingInPreview()).toEqual(['governance.management_role']);
+
+    // 開いた次の項目から、もう一度「保存して次へ」。
+    const next = cardOf('経営者の役割');
+    setTextareaValue(textareaOf(next)!, '管理本部長に委任している。');
+    await act(async () => { click(buttonIn(next, '保存して次へ')); });
+    await settle();
+    expect(editingCards()).toHaveLength(1);
+    expect(editingInPreview()).toHaveLength(1);
+    expect(editingCards()).not.toContain('経営者の役割');
+  });
+
+  it('移った先のカードと、章・項目の目印は、固定した上のバーとタブのすぐ下に来る（scroll-margin-top）', async () => {
+    rendered = render(<SsbjNarratives reportId={report.id} />);
+    await settle();
+    const margin = 'scroll-mt-[calc(var(--ssbj-sticky-top,0px)+16px)]';
+    const card = cardOf('経営者の役割');
+    expect(card.classList.contains(margin)).toBe(true);
+    expect(card.parentElement?.id).toBe('ssbj-narrative-governance-management_role');
+    expect(card.parentElement?.classList.contains(margin)).toBe(true);
+    expect(document.getElementById('ssbj-narratives-governance')?.classList.contains(margin)).toBe(true);
+  });
+});
+
 describe('SsbjNarratives（目次）', () => {
   const toc = () => document.querySelector<HTMLElement>('[data-testid="ssbj-narrative-toc"]')!;
 
@@ -789,6 +925,15 @@ describe('SsbjNarratives（目次）', () => {
     expect(document.getElementById(mark.getAttribute('href')!.slice(1))?.textContent).toContain('経営者の役割');
     expect(toc().querySelector('a[aria-label="監督する機関・責任者（入力済み）"]')).not.toBeNull();
     expect(toc().querySelector('a[aria-label="ビジネス・モデルとバリュー・チェーンへの影響（未確認）"]')).not.toBeNull();
+  });
+
+  it('目次はスクロールしても付いてこない（固定した上のバーとタブの下で、移った項目を隠さない）', async () => {
+    rendered = render(<SsbjNarratives reportId={report.id} />);
+    await settle();
+    expect(Array.from(toc().classList).some(name => name.includes('sticky'))).toBe(false);
+    // 印からその項目へ移る働きは残す。
+    expect(toc().querySelector('a[aria-label="経営者の役割（未入力）"]')?.getAttribute('href'))
+      .toBe('#ssbj-narrative-governance-management_role');
   });
 
   it('「済みでない項目だけ表示」で、入力済み・非該当の項目と任意の補足を一覧から外す（目次は全項目のまま）', async () => {
