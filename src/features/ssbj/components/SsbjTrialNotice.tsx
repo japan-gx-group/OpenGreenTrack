@@ -10,7 +10,7 @@ export const SsbjTrialNotice = () => (
   >
     <Info aria-hidden="true" size={16} className="mt-0.5 shrink-0" />
     <p className="m-0">
-      SSBJレポートは社内確認用の試行版です。SSBJ基準への準拠や、対外提出の完了を保証するものではありません。
+      SSBJレポートは社内確認用の試行版です。SSBJ基準への準拠や、対外提出の完了を保証しません。
     </p>
   </div>
 );
