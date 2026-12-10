@@ -5,12 +5,12 @@
 //   算定サービスは service_role で RLS を越えて書き込むため、呼び出し元をここで
 //   サーバ側検証する。ログイン済み・自組織のみ許可し、他組織の organizationId を
 //   渡しても実行できない。
-//   ロールによる絞り込みは行わない（算定はメンバーも行う）。RLS を越える経路の
+//   閲覧者は requireWrite で 403 にする。管理者に限らない（算定はメンバーも行う）。RLS を越える経路の
 //   ため、組織チェック（下の organizationId 比較）はここでしか担保できない。消さないこと。
 
 import { NextResponse } from 'next/server';
 import { runCalculationBatch } from '@/features/calculation/services/calculationService';
-import { getCurrentProfile } from '@/lib/currentProfile';
+import { requireWrite } from '@/lib/authz';
 import { getRequestLogger } from '@/lib/logging/requestLogger';
 import { ApiRequestError, RateLimitExceededError } from '@/lib/security/apiRateLimit';
 
@@ -19,10 +19,11 @@ export const runtime = 'nodejs';
 
 export const POST = async (request: Request) => {
   const log = await getRequestLogger();
-  const profile = await getCurrentProfile();
-  if (!profile) {
-    return NextResponse.json({ error: 'ログインが必要です' }, { status: 401 });
+  const check = await requireWrite();
+  if (!check.ok) {
+    return NextResponse.json({ error: check.error }, { status: check.status });
   }
+  const { profile } = check;
 
   let body: unknown;
   try {

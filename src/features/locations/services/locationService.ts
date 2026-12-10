@@ -5,6 +5,8 @@
 // このファイルで「DBの列（enum・英語名）」と「画面表示用の LocationRecord」の相互変換を行う。
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/client';
+import { WRITE_FORBIDDEN_MESSAGE } from '@/lib/writeForbiddenMessage';
+import { isWriteForbidden, throwIfWriteForbidden } from '@/lib/writePermission';
 import { refreshDashboardAggregates } from '@/features/scope-analysis/services/scope3MethodService';
 import {
   LOCATION_DELETE_BLOCKED_MESSAGE,
@@ -136,6 +138,8 @@ export const addLocation = async (location: NewLocationInput): Promise<LocationR
     .single();
 
   if (error) {
+    // 閲覧者の insert は RLS（42501）で失敗する。
+    await throwIfWriteForbidden();
     throw new Error('拠点の登録に失敗しました');
   }
 
@@ -157,7 +161,7 @@ const INSERT_CHUNK_SIZE = 100;
 // 行の中身ではなくリクエスト全体が原因の失敗かどうか。こうした失敗は1件ずつ書き直しても
 // 全行が同じ理由で失敗し、行数分の追加リクエストと同じエラーが並ぶだけになる（レート制限では悪化もする）。
 // - status 0: 通信断（fetch 自体の失敗）
-// - 401 / 403: ログイン切れ・anon として送られた（RLS による拒否を含む）
+// - 401: ログイン切れ・anon として送られた / 403: ログイン中だが RLS に拒否された（閲覧者の insert を含む）
 // - 429: レート制限
 // - 502 / 503 / 504、または code の無い 5xx: ゲートウェイ・DB 接続の障害（応答本文が JSON でないと code は空になる）
 // - 57014: ステートメントタイムアウト（PostgREST は 500 で返すため code で見る）
@@ -239,6 +243,10 @@ const collectSingleWrites = (
   return stopResponse ? { reason: toStopReason(stopResponse, action), unconfirmedCount } : null;
 };
 
+// 閲覧者として止められたときの stopped。閲覧者は RLS で insert が 403（42501）、update が 0 件（PGRST116）になり、
+// どちらのままでも権限の文言にならない（403 は再ログインの案内、0 件は「削除された可能性」）。
+const WRITE_FORBIDDEN_STOP: BulkLocationStop = { reason: WRITE_FORBIDDEN_MESSAGE, unconfirmedCount: 0 };
+
 /** CSVインポートの一括登録の結果。 */
 export interface BulkLocationCreateResult {
   created: LocationRecord[];
@@ -274,6 +282,9 @@ export const addLocations = async (
       onProgress?.(offset + chunk.length);
       continue;
     }
+    // 閲覧者の insert は RLS で 403（42501）になり、下のリクエスト全体の失敗として止めると再ログインの案内になる。
+    // 止める判定より前に、書ける権限が無いのかを確かめて権限の文言で止める（入れ直しても全行が同じ理由で失敗する）。
+    if (await isWriteForbidden()) return { created, failures, stopped: WRITE_FORBIDDEN_STOP };
     // ステートメントタイムアウトはロールバック済みで、100 件まとめた insert が重かっただけのこともある。
     // 小さな insert なら通る可能性があるため、チャンクでは止めずに1件ずつ入れ直す（1件でもタイムアウトしたらそこで止める）。
     if (isRequestLevelFailure(chunkResult) && chunkResult.error?.code !== STATEMENT_TIMEOUT_CODE) {
@@ -319,9 +330,11 @@ export const updateLocations = async (
   const supabase = createClient();
   const updated: LocationRecord[] = [];
   const failures: BulkLocationFailure[] = [];
+  let permissionChecked = false;
 
   for (let offset = 0; offset < updates.length; offset += MAX_PARALLEL_WRITES) {
     const chunk = updates.slice(offset, offset + MAX_PARALLEL_WRITES);
+    const failureCountBefore = failures.length;
     const results = await Promise.all(
       chunk.map(item =>
         supabase
@@ -337,15 +350,23 @@ export const updateLocations = async (
     );
     onProgress?.(offset + chunk.length);
     if (stopped) return { updated, failures, stopped };
+    // 閲覧者の更新は RLS で 0 件（PGRST116）になり、行ごとの失敗に見える。最初に失敗が出たバッチで一度だけ確かめ、
+    // 書ける権限が無ければ、このバッチの失敗を行エラーにせず権限の文言で止める（残りも同じ理由で失敗する）。
+    if (!permissionChecked && failures.length > failureCountBefore) {
+      permissionChecked = true;
+      if (await isWriteForbidden()) {
+        failures.splice(failureCountBefore);
+        return { updated, failures, stopped: WRITE_FORBIDDEN_STOP };
+      }
+    }
   }
 
   return { updated, failures, stopped: null };
 };
 
 // 既存拠点の更新。編集後の LocationRecord を返す。
-// organizationId は変更しない（所属組織の付け替えは対象外）。RLS は組織一致のみを見るため、
-// 自組織の拠点であれば所属メンバーの誰でも更新できる（拠点はロールにかかわらず編集できる。
-// current_user_can_edit はポリシー未参照）。
+// organizationId は変更しない（所属組織の付け替えは対象外）。RLS は自組織の拠点だけを更新させ、
+// 閲覧者の更新は 0 件にする（current_user_can_edit()）。0 件のときは権限で止められたのかを確かめる。
 export const updateLocation = async (
   locationId: string,
   location: NewLocationInput,
@@ -359,6 +380,8 @@ export const updateLocation = async (
     .single();
 
   if (error) {
+    // PGRST116 = 更新が 0 件（閲覧者は RLS で止められる）
+    if (error.code === 'PGRST116') await throwIfWriteForbidden();
     throw new Error('拠点の更新に失敗しました');
   }
 
@@ -488,8 +511,8 @@ export interface LocationDeleteResult {
   warning: string | null;
 }
 
-// 拠点の削除。RLS は組織一致のみを見るため、自組織の拠点であれば所属メンバーの誰でも削除できる
-// （拠点はロールにかかわらず削除できる）。
+// 拠点の削除。RLS は自組織の拠点だけを削除させ、閲覧者の削除は 0 件にする（current_user_can_edit()）。
+// 管理者・メンバーはどちらも削除できる。
 // ⚠️ activity_records / emission_results は locations を on delete cascade で参照しているため、
 //   拠点を削除すると紐づく活動量データ・算定結果も連鎖削除される（呼び出し側で明示的に警告すること）。
 // V-LOC-004（機能仕様 §5.2）: 未算定（isCalculated = false）の活動量データが1件でも残る拠点は
@@ -519,13 +542,18 @@ export const deleteLocation = async (locationId: string): Promise<LocationDelete
       ? await getFiscalYearIdsWithEmissionResults(supabase, locationId)
       : [];
 
-  const { error } = await supabase
+  const { data: deletedRows, error } = await supabase
     .from('locations')
     .delete()
-    .eq('id', locationId);
+    .eq('id', locationId)
+    .select('id');
 
   if (error) {
     throw new Error('拠点の削除に失敗しました');
+  }
+  // 閲覧者の削除は RLS でエラーにならず 0 件になるため、削除できたように見せない。
+  if ((deletedRows ?? []).length === 0) {
+    await throwIfWriteForbidden();
   }
 
   const refreshedFiscalYearIds: string[] = [];

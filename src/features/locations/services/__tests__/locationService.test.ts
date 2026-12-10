@@ -84,7 +84,13 @@ vi.mock('@/lib/supabase/client', () => ({
   }),
 }));
 
-import { addLocations, deleteLocation, updateLocations } from '../locationService';
+const { throwIfWriteForbidden, isWriteForbidden } = vi.hoisted(() => ({
+  throwIfWriteForbidden: vi.fn(),
+  isWriteForbidden: vi.fn(),
+}));
+vi.mock('@/lib/writePermission', () => ({ throwIfWriteForbidden, isWriteForbidden }));
+
+import { addLocation, addLocations, deleteLocation, updateLocations } from '../locationService';
 
 const fiscalYears = [
   { id: 'fy-2024', startDate: '2024-04-01', endDate: '2025-03-31' },
@@ -105,7 +111,9 @@ const defaultResolver = (query: QueryLog): QueryResult => {
     return { count: from === '2024-04-01' ? 12 : 0, error: null };
   }
   if (query.table === 'fiscal_years') return { data: fiscalYears, error: null };
-  if (query.table === 'locations') return { data: null, error: null };
+  if (query.table === 'locations') {
+    return { data: query.action === 'delete' ? [{ id: 'loc-1' }] : null, error: null };
+  }
   return { data: null, error: null };
 };
 
@@ -114,6 +122,9 @@ const fetchMock = vi.fn();
 beforeEach(() => {
   queryLog = [];
   resolveQuery = defaultResolver;
+  throwIfWriteForbidden.mockReset();
+  isWriteForbidden.mockReset();
+  isWriteForbidden.mockResolvedValue(false);
   fetchMock.mockReset();
   fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) });
   vi.stubGlobal('fetch', fetchMock);
@@ -401,6 +412,20 @@ describe('updateLocations: リクエスト全体が原因の失敗', () => {
 });
 
 describe('deleteLocation', () => {
+  it('削除が 0 件（閲覧者は RLS で止められる）なら権限を確かめ、権限の文言で失敗させて集計は更新しない', async () => {
+    resolveQuery = query =>
+      query.table === 'locations' && query.action === 'delete' ? { data: [], error: null } : defaultResolver(query);
+    throwIfWriteForbidden.mockRejectedValue(new Error('閲覧者は閲覧のみ可能です。編集はできません'));
+
+    await expect(deleteLocation('loc-1')).rejects.toThrow('閲覧者は閲覧のみ可能です。編集はできません');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('削除できたときは権限を確かめない', async () => {
+    await deleteLocation('loc-1');
+    expect(throwIfWriteForbidden).not.toHaveBeenCalled();
+  });
+
   it('算定結果がある年度だけ、削除後に集計の再計算を呼ぶ', async () => {
     const result = await deleteLocation('loc-1');
 
@@ -491,5 +516,97 @@ describe('updateLocations', () => {
           '更新対象の拠点が見つかりません。取込の確認後に削除された可能性があります。一覧を再読み込みし、プレビューを確認してから取り込み直してください',
       },
     ]);
+  });
+});
+
+// 閲覧者の insert は RLS で 403（42501）になり、update は 0 件（PGRST116）になる。画面を開いたまま閲覧者に
+// 変えられた人にも、再ログインの案内や行ごとの「失敗」ではなく権限の文言を出す。
+describe('拠点の登録・CSV の一括登録と一括更新が閲覧者として止められたとき', () => {
+  const FORBIDDEN = '閲覧者は閲覧のみ可能です。編集はできません';
+  const forbiddenStop = { reason: FORBIDDEN, unconfirmedCount: 0 };
+  const rlsDenied: QueryResult = {
+    data: null,
+    status: 403,
+    error: { code: '42501', message: 'new row violates row-level security policy for table "locations"' },
+  };
+  const noRows: QueryResult = {
+    data: null,
+    status: 406,
+    error: { code: 'PGRST116', message: 'Cannot coerce the result to a single JSON object' },
+  };
+  const updates = (count: number) =>
+    places(count).map((location, index) => ({ id: `loc-${index}`, location }));
+  const inserts = () => queryLog.filter(query => query.table === 'locations' && query.action === 'insert');
+  const updateQueries = () => queryLog.filter(query => query.action === 'update');
+
+  beforeEach(() => {
+    resolveQuery = query =>
+      query.table === 'profiles' ? { data: { organizationId: 'org-1' }, error: null } : rlsDenied;
+  });
+
+  it('addLocation は権限の文言で失敗する', async () => {
+    throwIfWriteForbidden.mockRejectedValue(new Error(FORBIDDEN));
+    await expect(addLocation(osakaFactory)).rejects.toThrow(FORBIDDEN);
+  });
+
+  it('addLocations は再ログインの案内ではなく権限の文言で止め、1件ずつの入れ直しに進まない', async () => {
+    isWriteForbidden.mockResolvedValue(true);
+
+    const result = await addLocations(places(300));
+
+    expect(result).toEqual({ created: [], failures: [], stopped: forbiddenStop });
+    expect(inserts()).toHaveLength(1);
+  });
+
+  it('addLocations の途中で閲覧者に変えられたら、それまでに登録した件数を残して権限の文言で止める', async () => {
+    resolveQuery = query => {
+      if (query.table === 'profiles') return { data: { organizationId: 'org-1' }, error: null };
+      const payload = query.payload as { name: string }[];
+      if (payload[0].name === 'place-100') return rlsDenied;
+      return { data: payload.map(row => ({ ...row, id: row.name })), error: null };
+    };
+    isWriteForbidden.mockResolvedValue(true);
+
+    const result = await addLocations(places(300));
+
+    expect(result.created).toHaveLength(100);
+    expect(result.stopped).toEqual(forbiddenStop);
+    expect(inserts()).toHaveLength(2);
+  });
+
+  it('書ける人の 403（42501）は今までどおり、権限が確認できない案内で止める', async () => {
+    const result = await addLocations(places(3));
+
+    expect(isWriteForbidden).toHaveBeenCalledTimes(1);
+    expect(result.stopped).toEqual({ reason: permissionDenied, unconfirmedCount: 0 });
+  });
+
+  it('updateLocations は行ごとの失敗を並べず、最初のバッチで権限の文言で止めて残りを送らない', async () => {
+    resolveQuery = () => noRows;
+    isWriteForbidden.mockResolvedValue(true);
+
+    const result = await updateLocations(updates(12));
+
+    expect(result).toEqual({ updated: [], failures: [], stopped: forbiddenStop });
+    expect(updateQueries()).toHaveLength(5);
+  });
+
+  it('書ける人の 0 件は今までどおり行ごとの失敗にし、権限は最初のバッチで一度だけ確かめる', async () => {
+    resolveQuery = () => noRows;
+
+    const result = await updateLocations(updates(12));
+
+    expect(result.stopped).toBeNull();
+    expect(result.failures).toHaveLength(12);
+    expect(isWriteForbidden).toHaveBeenCalledTimes(1);
+  });
+
+  it('書き込みが通ったときは権限を確かめない', async () => {
+    resolveQuery = query =>
+      query.action === 'update' ? { data: { id: 'loc-0' }, error: null, status: 200 } : defaultResolver(query);
+
+    await updateLocations(updates(3));
+
+    expect(isWriteForbidden).not.toHaveBeenCalled();
   });
 });

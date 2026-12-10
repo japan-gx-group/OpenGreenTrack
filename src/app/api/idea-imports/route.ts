@@ -13,7 +13,7 @@
 // 認証ガード（/api/calculations と同方針）:
 //   取込はサーバ側で service_role を使うため、呼び出し元をここで検証する。
 //   ログイン済みユーザーの自組織に対してのみ取込を作成する。
-//   ロールによる絞り込みは行わない（IDEA の取込はメンバーも行う）。設計書 §3.2 の
+//   閲覧者は requireWrite で 403 にする。管理者に限らない（IDEA の取込はメンバーも行う）。設計書 §3.2 の
 //   「admin ロールを検証」は実装と一致しないため、意図的に採用しない。
 //
 // 後片付け: storagePath の組織チェックを通った後は、202 で取込本体へ引き渡す場合を除き、どの経路で
@@ -24,8 +24,8 @@
 //   数十MB程度に収まる（docs/setup-guide.md 2-F に実測値）。
 
 import { NextResponse, after } from 'next/server';
-import { getCurrentProfile } from '@/lib/currentProfile';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { requireWrite } from '@/lib/authz';
 import { getRequestLogger } from '@/lib/logging/requestLogger';
 import { IDEA_GWP_MODEL_OPTIONS } from '@/features/factors/services/ideaImport';
 import {
@@ -78,10 +78,11 @@ const parseRequestBody = async (request: Request): Promise<Partial<IdeaImportReq
 
 export const POST = async (request: Request) => {
   const log = await getRequestLogger();
-  const profile = await getCurrentProfile();
-  if (!profile) {
-    return NextResponse.json({ error: 'ログインが必要です' }, { status: 401 });
+  const check = await requireWrite();
+  if (!check.ok) {
+    return NextResponse.json({ error: check.error }, { status: check.status });
   }
+  const { profile } = check;
 
   const body = await parseRequestBody(request);
   if (!body) {

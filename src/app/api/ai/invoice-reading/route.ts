@@ -1,14 +1,13 @@
 // 請求書の AI 読取り（POST）。データ入力の「請求書から読み取る」から呼ぶ。
 //
-// 全メンバーが呼べる（データ入力は全員が使えるため）。読むのは保存済みの帳票（activity_evidence_files）で、
+// 閲覧者を除く全メンバーが呼べる（データ入力は閲覧者以外が使えるため。閲覧者は requireWrite で 403）。読むのは保存済みの帳票（activity_evidence_files）で、
 // JSON で帳票の ID を受け取り、ログイン中の人のセッションで帳票の行と Storage のファイルを読む（RLS と
 // import_files_select_own_organization で自組織の帳票に限る）。組織 ID はリクエストから受け取らない。
 // 帳票は先に POST /api/activity-evidence で保存しておく（AI を使わなくても記録の根拠として残すため）。
 // 本体は src/features/invoice-reading/services/readInvoice.ts。失敗の理由はサーバのログにだけ残し、画面には決まった文を返す。
 
 import { NextResponse, type NextRequest } from 'next/server';
-import { getCurrentProfile } from '@/lib/currentProfile';
-import { SIGNED_OUT_MESSAGE } from '@/lib/authz';
+import { requireWrite } from '@/lib/authz';
 import { getRequestLogger } from '@/lib/logging/requestLogger';
 import { createClient } from '@/lib/supabase/server';
 import { readInvoice } from '@/features/invoice-reading/services/readInvoice';
@@ -35,10 +34,11 @@ const STATUS_BY_CODE: Partial<Record<AiGenerateErrorCode | 'load_failed', number
 
 export const POST = async (request: NextRequest) => {
   const log = await getRequestLogger();
-  const profile = await getCurrentProfile();
-  if (!profile) {
-    return NextResponse.json({ error: SIGNED_OUT_MESSAGE }, { status: 401 });
+  const check = await requireWrite();
+  if (!check.ok) {
+    return NextResponse.json({ error: check.error }, { status: check.status });
   }
+  const { profile } = check;
 
   const body: unknown = await request.json().catch(() => null);
   const evidenceFileId = typeof body === 'object' && body !== null ? (body as { evidenceFileId?: unknown }).evidenceFileId : null;

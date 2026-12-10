@@ -1,12 +1,11 @@
 // 活動量の帳票の保存（POST）。POST /api/activity-evidence/upload-url で発行した URL に上げたファイルのパスを受け取り、
 // 中身（先頭のバイト・大きさ）を確かめてから帳票として保存する。本体は features/activity-evidence/services/evidenceServer.ts。
 //
-// 全メンバーが呼べる。service_role で RLS を越えるため、受け取ったパスがログイン中の組織向けに発行した形かを
+// 閲覧者を除く全メンバーが呼べる（閲覧者は requireWrite で 403）。service_role で RLS を越えるため、受け取ったパスがログイン中の組織向けに発行した形かを
 // Storage に触れる前に確かめる（他組織のパスなら、他人のファイルかもしれないので消しもしない）。
 
 import { NextResponse } from 'next/server';
-import { getCurrentProfile } from '@/lib/currentProfile';
-import { SIGNED_OUT_MESSAGE } from '@/lib/authz';
+import { requireWrite } from '@/lib/authz';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getRequestLogger } from '@/lib/logging/requestLogger';
 import {
@@ -20,10 +19,11 @@ const CONVERTIBLE = ['image/png', 'image/jpeg'] as const;
 
 export const POST = async (request: Request) => {
   const log = await getRequestLogger();
-  const profile = await getCurrentProfile();
-  if (!profile) {
-    return NextResponse.json({ error: SIGNED_OUT_MESSAGE }, { status: 401 });
+  const check = await requireWrite();
+  if (!check.ok) {
+    return NextResponse.json({ error: check.error }, { status: check.status });
   }
+  const { profile } = check;
 
   const body: unknown = await request.json().catch(() => null);
   const { storagePath, fileName, convertedFrom } = (typeof body === 'object' && body !== null ? body : {}) as Record<
