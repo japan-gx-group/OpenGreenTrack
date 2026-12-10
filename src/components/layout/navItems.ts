@@ -8,11 +8,13 @@ import {
   Settings2,
   type LucideIcon,
 } from 'lucide-react';
+import { SSBJ_REPORT_CONTENTS, ssbjReportPath } from '@/features/ssbj/utils/reportContents';
 
 /**
  * サイドバーのナビゲーション定義（デザイン正のグループ分け）。
  * パンくず（AppTopBar）も画面名をこの定義から引くため、
  * 画面を増やすときはここ1か所に足せば両方に反映される。
+ * SSBJ レポート内の子画面名は詳細のナビゲーションと SSBJ_REPORT_CONTENTS を共用する。
  */
 export type NavItem = {
   path: string;
@@ -63,45 +65,6 @@ const EXTRA_PAGE_TITLES: { prefix: string; label: string }[] = [
   { prefix: '/ssbj/', label: 'SSBJレポート詳細' },
 ];
 
-/** パンくずの 1 段。href があれば押して戻れる（末尾の今の画面には付けない）。 */
-export type Breadcrumb = { label: string; href?: string };
-
-/**
- * SSBJ レポートの中の画面名（/ssbj/<レポートID>/<path>）。レポート詳細の「レポートの内容」
- * （features/ssbj の SSBJ_REPORT_CONTENTS）と同じ名前にする（食い違いはそちらのテストで検出する）。
- */
-export const SSBJ_REPORT_PAGE_TITLES: Record<string, string> = {
-  narratives: 'ガバナンス・戦略等の文章',
-  risks: 'リスク・機会',
-  judgements: '該当性・重要性の判断',
-  ghg: 'GHG排出量の候補値',
-  external: '外部で算定した排出量',
-  evidence: '根拠文書・主管部署',
-  preview: 'プレビュー',
-  versions: '保存履歴と出力',
-  history: '操作履歴',
-};
-
-/**
- * パンくず（組織名の後ろに並べる段）。SSBJ レポートの中の画面は「SSBJレポート › レポート詳細 › 画面名」にし、
- * 各段から戻れるようにする（どの画面でも「SSBJレポート詳細」だけだと、いまどの画面かが分からないため）。
- * それ以外の画面は、これまでどおり画面名 1 段（getPageTitle）。
- */
-export const getBreadcrumbs = (pathname: string): Breadcrumb[] => {
-  const ssbj = pathname.match(/^\/ssbj\/([^/]+)(?:\/([^/]+))?/);
-  if (ssbj) {
-    const [, reportId, page] = ssbj;
-    const root: Breadcrumb = { label: 'SSBJレポート', href: '/ssbj' };
-    if (reportId === 'roles') return [root, { label: 'SSBJ の権限' }];
-    const detailHref = `/ssbj/${reportId}`;
-    const pageTitle = page ? SSBJ_REPORT_PAGE_TITLES[page] : undefined;
-    if (!pageTitle) return [root, { label: 'レポート詳細' }];
-    return [root, { label: 'レポート詳細', href: detailHref }, { label: pageTitle }];
-  }
-  const title = getPageTitle(pathname);
-  return title ? [{ label: title }] : [];
-};
-
 export const getPageTitle = (pathname: string): string | null => {
   const navMatch = NAV_ITEMS.find(
     item => pathname === item.path || pathname.startsWith(`${item.path}/`),
@@ -110,4 +73,37 @@ export const getPageTitle = (pathname: string): string | null => {
   const extra = EXTRA_PAGE_TITLES.find(entry => pathname.startsWith(entry.prefix));
   if (extra) return extra.label;
   return navMatch?.label ?? null;
+};
+
+/** パンくずの 1 段。上位階層には href があり、現在地には付けない。 */
+export type Breadcrumb = { label: string; href?: string };
+
+/** SSBJ は実在する画面の階層を並べる。それ以外の画面はこれまでどおり画面名 1 段。 */
+export const getBreadcrumbs = (pathname: string): Breadcrumb[] => {
+  const path = pathname.startsWith('/ssbj/') ? pathname.replace(/\/$/, '') : pathname;
+  const match = /^\/ssbj\/([^/]+)(?:\/([^/]+)(\/print)?)?$/.exec(path);
+  if (match) {
+    const [, segment, page, print] = match;
+    // 印刷用の別タブは全画面表示で、元のタブが残るためパンくずを出さない。
+    if (page === 'preview' && print) return [];
+    const root: Breadcrumb = { label: 'SSBJレポート', href: '/ssbj' };
+    if (segment === 'roles' && !page) return [root, { label: 'SSBJ の権限' }];
+
+    const content = SSBJ_REPORT_CONTENTS.find(item => item.path === page);
+    if ((!page || content) && !print) {
+      try {
+        const reportId = decodeURIComponent(segment);
+        if (reportId !== 'roles' && reportId !== '.' && reportId !== '..' && !reportId.includes('/')) {
+          const detail = { label: 'レポート詳細' };
+          if (!content) return [root, detail];
+          return [root, { ...detail, href: ssbjReportPath(reportId, '') }, { label: content.label }];
+        }
+      } catch {
+        // 不正な URL には存在しない上位階層へのリンクを作らない。
+      }
+    }
+  }
+
+  const title = getPageTitle(path);
+  return title ? [{ label: title }] : [];
 };

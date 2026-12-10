@@ -8,6 +8,7 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { OgtAdoptedValue, OgtSupplierReference, SsbjReportSnapshotV1 } from '../../src/features/ssbj/types';
 import { ogtValueKey } from '../../src/features/ssbj/utils/ogtValue';
+import { SSBJ_REPORT_CONTENTS } from '../../src/features/ssbj/utils/reportContents';
 import {
   FISCAL_YEAR_LABEL,
   ORG_A_USER,
@@ -95,6 +96,7 @@ const openPrintUrl = async (url: string): Promise<Page> => {
   await print.addInitScript(() => { window.print = () => undefined; });
   await print.goto(url);
   await expect(print.getByTestId('ssbj-preview-source')).toBeVisible();
+  await expect(print.locator('header nav[aria-label="パンくず"]')).toHaveCount(0);
   return print;
 };
 
@@ -497,5 +499,40 @@ test('16. 欠損と 0 を区別する（入力の無い項目・未算定の値�
   for (const value of ghg.values.filter(item => item.value.state === 'answered')) {
     const row = version1Csv.find(item => item[COLUMN.group] === 'GHG排出量' && item[COLUMN.target] === ogtValueKey(value))!;
     expect(row[COLUMN.state], ogtValueKey(value)).not.toBe('未算定');
+  }
+});
+
+test('17. パンくずで同じレポートの詳細・一覧へ直接移動でき、狭い画面でもリンクが残る', async () => {
+  const narrativeLabel = SSBJ_REPORT_CONTENTS.find(content => content.path === 'narratives')!.label;
+  const breadcrumb = page.getByRole('navigation', { name: 'パンくず', exact: true });
+  const current = breadcrumb.locator('[aria-current="page"]');
+  const detail = breadcrumb.getByRole('link', { name: 'レポート詳細', exact: true });
+  const list = breadcrumb.getByRole('link', { name: 'SSBJレポート', exact: true });
+
+  await page.goto(reportPath('/narratives'));
+  await expect(current).toHaveText(narrativeLabel);
+  await expect(breadcrumb.getByRole('link')).toHaveCount(2);
+  await expect(breadcrumb.getByRole('button')).toHaveCount(0);
+  await detail.click();
+  await expect(page).toHaveURL(url => url.pathname === reportPath());
+  await expect(current).toHaveText('レポート詳細');
+  await list.click();
+  await expect(page).toHaveURL(url => url.pathname === '/ssbj');
+  await expect(current).toHaveText('SSBJレポート');
+  await expect(breadcrumb.getByRole('link')).toHaveCount(0);
+
+  const viewport = page.viewportSize()!;
+  try {
+    await page.setViewportSize({ width: 320, height: 900 });
+    await page.goto(reportPath('/narratives'));
+    await expect(current).toHaveText(narrativeLabel);
+    await expect(detail).toBeInViewport({ ratio: 1 });
+    await expect(list).toBeInViewport({ ratio: 1 });
+    // 中間階層を経由せず、キーボードでも一覧へ直接移動できる。
+    await list.press('Enter');
+    await expect(page).toHaveURL(url => url.pathname === '/ssbj');
+    await expect(current).toHaveText('SSBJレポート');
+  } finally {
+    await page.setViewportSize(viewport);
   }
 });

@@ -33,7 +33,7 @@ export const SsbjPreviewJudgements = ({
   return (
     <div className="flex flex-col gap-2">
       <p data-testid="ssbj-preview-judgement-pending" className="m-0 text-sm">
-        判断が済んでいない要求: {pendingCount} / {entries.filter(entry => entry.requirement).length} 件
+        未判断の要求項目: {pendingCount} / {entries.filter(entry => entry.requirement).length} 件
       </p>
       {recorded.length === 0 ? (
         <p className="m-0 text-sm text-text-muted">判断を記録した要求はまだありません。</p>
