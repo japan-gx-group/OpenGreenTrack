@@ -159,21 +159,31 @@ export function useActivityHistory(showToast: ShowToast): ActivityHistory {
   useEffect(() => {
     let isMounted = true;
 
-    Promise.all([getManualEntryLocations(), getActivityHistoryRecords()])
-      .then(([fetchedManualEntryLocations, fetchedManualActivityRecords]) => {
+    // 拠点と入力履歴は互いに独立して使えるため、片方が失敗しても取れた側は画面に出す。
+    // 案内も、どちらが取れなかったのかが分かる文言にする。
+    Promise.allSettled([getManualEntryLocations(), getActivityHistoryRecords()]).then(
+      ([locationsResult, historyResult]) => {
         if (!isMounted) {
           return;
         }
 
-        setManualEntryLocations(fetchedManualEntryLocations);
-        setHistory(fetchedManualActivityRecords.map((record) => toHistoryItem(record)));
-      })
-      .catch(() => {
-        // 取得失敗時も画面が固まらないよう握りつぶさずに通知する。
-        if (isMounted) {
-          showToast('拠点の取得に失敗しました。時間をおいて再度お試しください。', 'error');
+        if (locationsResult.status === 'fulfilled') {
+          setManualEntryLocations(locationsResult.value);
         }
-      });
+        if (historyResult.status === 'fulfilled') {
+          setHistory(historyResult.value.map((record) => toHistoryItem(record)));
+        }
+
+        // 取得失敗時も画面が固まらないよう握りつぶさずに通知する。
+        const failedTargets = [
+          locationsResult.status === 'rejected' ? '拠点' : null,
+          historyResult.status === 'rejected' ? '入力履歴' : null,
+        ].filter((target) => target !== null);
+        if (failedTargets.length > 0) {
+          showToast(`${failedTargets.join('・')}の取得に失敗しました。時間をおいて再度お試しください。`, 'error');
+        }
+      },
+    );
 
     return () => {
       isMounted = false;
