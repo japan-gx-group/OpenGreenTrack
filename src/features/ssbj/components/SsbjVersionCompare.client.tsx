@@ -7,6 +7,7 @@
 // 項目ごとの「見た」は画面の中だけの印で、保存しない。
 // 閲覧者には出さない（閲覧者が見られるのは承認した版だけで、比べる相手が無い。操作履歴も読めない）。呼び出し元が出し分ける。
 // 内部メモ・内部記録の変化は、プレビューと同じく既定で隠し、選んだときだけ出す。
+// 項目 ID・要求 ID は画面に出さない（項目は名前で、判断の要求は名前と項番号で見分ける）。
 
 import { useMemo, useState } from 'react';
 import { GitCompare } from 'lucide-react';
@@ -78,7 +79,7 @@ const ChangeItem = ({
           <p className="m-0 text-xs text-text-muted">{change.group}</p>
           <p className="m-0 text-sm font-bold">
             {change.title}
-            {change.id && <span className="ml-2 text-xs font-normal text-text-muted">{change.id}</span>}
+            {change.reference && <span className="ml-2 text-xs font-normal text-text-muted">{change.reference}</span>}
           </p>
         </div>
         <div className="flex items-center gap-3">

@@ -3,7 +3,7 @@ import { fictionalRisksOpportunities } from '../../__fixtures__/fictionalReport'
 import type { SsbjLinkTarget, SsbjRiskOpportunity } from '../../types';
 import {
   EMPTY_SSBJ_RISK_OPPORTUNITY_FORM_VALUES,
-  formatLinkTarget,
+  formatLinkTargetWithLabel,
   normalizeSsbjRiskOpportunityInput,
   sortLinkTargets,
   toSsbjRiskOpportunityFormValues,
@@ -106,14 +106,15 @@ describe('validateSsbjRiskOpportunityInput', () => {
     const withTargets = (linkTargets: SsbjLinkTarget[]) => ({ ...inputOf(first), linkTargets });
     expect(validateSsbjRiskOpportunityInput(withTargets(['strategy', 'strategy.business_model_impact']))).toEqual([]);
     expect(validateSsbjRiskOpportunityInput(withTargets(['strategy.climate_resilience'])).join(''))
-      .toContain('要求項目マスターに無い項目は関連付けられません（strategy.climate_resilience）');
+      .toContain('要求項目マスターに無い項目は関連付けられません（戦略：一覧に無い項目）');
   });
 });
 
 describe('関連先', () => {
-  it('章は章名、項目は章名と ID で表示する', () => {
-    expect(formatLinkTarget('strategy')).toBe('戦略');
-    expect(formatLinkTarget('strategy.climate_resilience')).toBe('戦略：strategy.climate_resilience');
+  it('章は章名、項目は章名と項目名で表示し、マスターに無い項目も ID を出さない', () => {
+    expect(formatLinkTargetWithLabel('strategy')).toBe('戦略');
+    expect(formatLinkTargetWithLabel('strategy.business_model_impact')).toBe('戦略：ビジネス・モデルとバリュー・チェーンへの影響');
+    expect(formatLinkTargetWithLabel('strategy.climate_resilience')).toBe('戦略：一覧に無い項目');
   });
 
   it('sortLinkTargets は章そのものを項目より先にする', () => {

@@ -154,6 +154,8 @@ describe('SsbjVersions', () => {
     expect(downloadSsbjVersionCsv).toHaveBeenCalledOnce();
     expect(container.textContent).toContain('出力履歴');
     expect(container.textContent).toContain(`CSV · 版 1`);
+    // 出力履歴も版番号で出し、版 ID は画面に出さない（出力した CSV には残る）。
+    expect(container.textContent).not.toContain(fictionalVersion.id);
   });
 
   it('指定版の Excel を CSV と同じ行から作って出力する', async () => {
@@ -212,7 +214,7 @@ describe('SsbjVersions', () => {
     expect(container.querySelector('[data-testid="ssbj-locked-notice"]')).not.toBeNull();
   });
 
-  it('版の行は、内容を見る・出力だけを並べ、新版の作成と復元は「その他の操作」に畳む。版 ID は控えめに出す', async () => {
+  it('版の行は、内容を見る・出力だけを並べ、新版の作成と復元は「その他の操作」に畳む。版 ID は出さない', async () => {
     const { container } = await renderScreen();
     const row = container.querySelector('li')!;
     const trigger = buttonWith(row, 'その他の操作');
@@ -224,8 +226,10 @@ describe('SsbjVersions', () => {
     expect(menu()?.textContent).toContain('この版から新版を作成');
     expect(menu()?.textContent).toContain('この版の内容に戻す');
     expect(menu()?.textContent).not.toContain('CSVを出力');
-    expect(row.textContent).toContain(`版 ID ${fictionalVersion.id.slice(0, 8)}…`);
-    expect(row.querySelector('button[aria-label="版 ID をコピー"]')).not.toBeNull();
+    // 版は版番号で見分ける。版 ID は CSV・Excel・証跡一式の出力と印刷ビューにだけ残す。
+    expect(row.textContent).not.toContain(fictionalVersion.id.slice(0, 8));
+    expect(row.textContent).not.toContain('版 ID');
+    expect(row.querySelector('button[aria-label="版 ID をコピー"]')).toBeNull();
   });
 
   it('「その他の操作」は Esc・メニューの外を押すと閉じ、キーボードで項目を選べる（選ぶと閉じて確認を開く）', async () => {
@@ -389,6 +393,16 @@ describe('SsbjVersions（閲覧者）', () => {
     expect(container.textContent).not.toContain('この版から新版を作成');
     expect(container.textContent).not.toContain('この版の内容に戻す');
     expect(container.textContent).not.toContain('証跡一式を出力');
+  });
+
+  it('複製元の版が一覧に無い（閲覧者には承認した版だけを出す）ときは、版 ID を出さずに「別の保存版から作成」と出す', async () => {
+    const sourceVersionId = '5b1f0000-0000-4000-8000-0000000009aa';
+    vi.mocked(getMySsbjRole).mockResolvedValueOnce('viewer');
+    vi.mocked(getSsbjApprovedVersion).mockResolvedValue({ ...approved, sourceVersionId });
+    const { container } = await renderScreen(APPROVED_REVIEW);
+    await act(async () => { await Promise.resolve(); });
+    expect(container.textContent).toContain('別の保存版から作成');
+    expect(container.textContent).not.toContain(sourceVersionId);
   });
 
   it('「内容を見る」は内部メモ・内部記録を除いた内容だけを出す', async () => {

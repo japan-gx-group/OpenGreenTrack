@@ -102,3 +102,25 @@ describe('SsbjNarrativeItemCard（編集中のカードを 1 つにするため�
     expect(onDraftChange).toHaveBeenLastCalledWith('governance.oversight_body', null);
   });
 });
+
+describe('SsbjNarrativeItemCard（項目 ID・要求 ID を出さない）', () => {
+  it('見出しは項目名、要求の行は項番号だけを添え、項目 ID・要求 ID は出さない', () => {
+    const entry = ssbjNarrativeEntriesOfSection('governance', fictionalNarratives)
+      .find(candidate => candidate.itemId === 'governance.oversight_body')!;
+    rendered = render(<SsbjNarrativeItemCard entry={entry} onSave={vi.fn()} />);
+    const text = rendered.container.textContent ?? '';
+    expect(rendered.container.querySelector('h3')?.textContent).toBe('監督する機関・責任者');
+    expect(text).toContain('（一般基準 9(1)）');
+    expect(text).not.toMatch(/REQ-|governance\./);
+  });
+
+  it('要求項目マスターに無い項目は、見出しを「一覧に無い項目」にする（項目 ID を出さない）', () => {
+    const [entry] = ssbjNarrativeEntriesOfSection('governance', [{
+      itemId: 'governance.removed_item', text: { disclosure: { state: 'answered', value: '以前の文章' }, internalNote: null },
+    }]).filter(candidate => candidate.item === null);
+    rendered = render(<SsbjNarrativeItemCard entry={entry} onSave={vi.fn()} />);
+    expect(rendered.container.querySelector('h3')?.textContent).toBe('一覧に無い項目');
+    expect(rendered.container.textContent).toContain('以前の文章');
+    expect(rendered.container.textContent).not.toContain('governance.removed_item');
+  });
+});

@@ -14,6 +14,7 @@ import {
   isSsbjOmissionStatementMissing,
   ssbjJudgementEntries,
 } from '../utils/judgement';
+import { formatRequirementReferences } from '../utils/requirementMaster';
 
 export const SsbjPreviewJudgements = ({
   judgements,
@@ -53,7 +54,8 @@ export const SsbjPreviewJudgements = ({
             {recorded.map(({ requirement, judgement }) => (
               <TableRow key={judgement.requirementId}>
                 <TableCell className="min-w-48 whitespace-normal">
-                  <span className="block text-xs text-text-muted">{judgement.requirementId}</span>
+                  {/* 要求 ID は画面・印刷に出さず、項番号を添える。 */}
+                  {requirement && <span className="block text-xs text-text-muted">{formatRequirementReferences(requirement)}</span>}
                   {requirement?.summary ?? '要求項目マスターに無い要求'}
                 </TableCell>
                 <TableCell>{SSBJ_APPLICABILITY_LABELS[judgement.applicability]}</TableCell>

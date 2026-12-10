@@ -11,7 +11,7 @@ import {
   type SsbjRiskOpportunityWorkingRecord,
 } from '../types';
 import { formatFieldValue, isAnswered } from '../utils/fieldValue';
-import { formatLinkTarget } from '../utils/riskOpportunity';
+import { formatLinkTargetWithLabel } from '../utils/riskOpportunity';
 
 const Row = ({ label, value, muted }: { label: string; value: string; muted: boolean }) => (
   <div className="flex flex-col gap-1 sm:flex-row sm:gap-4">
@@ -81,7 +81,7 @@ export const SsbjRiskOpportunityList = ({ items, onEdit, onDelete, readOnly = fa
             <Row
               label="関連する章・項目"
               value={
-                item.linkTargets.length === 0 ? '関連付けなし' : item.linkTargets.map(formatLinkTarget).join('、')
+                item.linkTargets.length === 0 ? '関連付けなし' : item.linkTargets.map(formatLinkTargetWithLabel).join('、')
               }
               muted={item.linkTargets.length === 0}
             />

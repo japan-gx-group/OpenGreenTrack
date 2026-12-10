@@ -97,7 +97,8 @@ export const SsbjPreviewPrintView = ({ reportId }: { reportId: string }) => {
 
       {source && (
         <div className="report-print-page">
-          <SsbjPreviewDocument source={source} showInternalNotes={false} />
+          {/* 印刷・PDF は外に出す紙なので、どの版かをたどれるよう版 ID を出す（画面のプレビューでは出さない）。 */}
+          <SsbjPreviewDocument source={source} showInternalNotes={false} showVersionId />
         </div>
       )}
     </div>

@@ -143,7 +143,8 @@ export const SsbjAuditLogs = ({ reportId }: { reportId: string }) => {
                       <TableCell className="whitespace-nowrap">{formatDateTime(log.createdAt)}</TableCell>
                       <TableCell className="whitespace-nowrap">{nameOf(log.actorUserId)}</TableCell>
                       <TableCell className="whitespace-nowrap">{SSBJ_AUDIT_ACTION_LABELS[log.action]}</TableCell>
-                      <TableCell className="min-w-48 whitespace-normal">{ssbjAuditTargetLabel(log)}</TableCell>
+                      {/* 画面には項目 ID・要求 ID を出さない（出力には対象 ID の列ごと残す）。 */}
+                      <TableCell className="min-w-48 whitespace-normal">{ssbjAuditTargetLabel(log, { hideIds: true })}</TableCell>
                       <TableCell className="min-w-48 whitespace-normal text-text-muted">{ssbjAuditDetail(log, nameOf)}</TableCell>
                     </TableRow>
                   ))}

@@ -75,6 +75,28 @@ describe('SsbjAuditLogs', () => {
     expect(rows()[2].textContent).toContain('不明な利用者');
   });
 
+  it('画面の対象には項目 ID・要求 ID を出さず（判断は要約と項番号）、CSV には対象 ID を残す', async () => {
+    vi.mocked(listSsbjAuditLogs).mockResolvedValue([
+      { id: 5, reportId: report.id, actorUserId: 'user-1', action: 'update', targetType: 'judgement', targetId: 'REQ-GEN-001',
+        changedColumns: ['applicability'], details: {}, createdAt: '2025-06-05T05:00:00.000Z' },
+      { id: 4, reportId: report.id, actorUserId: 'user-1', action: 'update', targetType: 'narrative', targetId: 'governance.removed_item',
+        changedColumns: ['disclosureText'], details: {}, createdAt: '2025-06-05T04:00:00.000Z' },
+      ...logs,
+    ]);
+    rendered = render(<SsbjAuditLogs reportId={report.id} />);
+    await settle();
+    const shown = rows().map(row => row.textContent ?? '').join('\n');
+    expect(shown).toContain('（一般基準 9(1)）');
+    expect(shown).toContain('ガバナンス・戦略等の文章: 一覧に無い項目');
+    expect(shown).not.toMatch(/REQ-|governance\.|strategy\.|risk_management\.|metrics_targets\./);
+
+    await act(async () => { click(buttonWith('CSVで出力')); });
+    await settle();
+    const csvRows = vi.mocked(downloadCsv).mock.calls[0][1];
+    expect(csvRows.some(row => row.includes('REQ-GEN-001'))).toBe(true);
+    expect(csvRows.some(row => row.includes('governance.removed_item'))).toBe(true);
+  });
+
   it('操作の種類で絞り込める', async () => {
     rendered = render(<SsbjAuditLogs reportId={report.id} />);
     await settle();

@@ -9,7 +9,8 @@
 // 内容の表示と出力に使う。出力には内部記録の列を入れず、操作履歴・出力履歴（組織の全員の出力）は出さない
 // （docs/authorization-matrix.md §2.3）。
 // 版の行は、内容を見る・CSV・Excel だけを並べ、「この版から新版を作成」「この版の内容に戻す」は「その他の操作」に畳む
-// （強い操作を出力と同じ並びに置かないため。確認のダイアログはこれまでどおり）。版 ID は控えめに出してコピーできるようにする。
+// （強い操作を出力と同じ並びに置かないため。確認のダイアログはこれまでどおり）。版 ID は画面に出さない（版は版番号で見分け、
+// 版 ID は CSV・Excel・証跡一式の出力と印刷ビューにだけ残す）。
 // 「その他の操作」は shadcn の DropdownMenu（R14）。外を押す・Esc で閉じ、矢印キー・Enter で選べる。
 
 import { useEffect, useState } from 'react';
@@ -23,7 +24,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { LoadingIndicator } from '@/components/ui/PageLoading';
 import { useSsbjAuditTrailExport } from '../hooks/useSsbjAuditTrailExport';
 import { useSsbjReport } from '../hooks/useSsbjReport';
-import { SsbjCopyableId } from './SsbjCopyableId.client';
 import { recordSsbjExport } from '../services/auditLogService';
 import { restoreSsbjReportVersion } from '../services/reportWorkflowClient';
 import {
@@ -53,6 +53,12 @@ import { SsbjVersionView } from './SsbjVersionView.client';
 const FORMAT_LABELS: Record<SsbjVersionExportFormat, string> = { csv: 'CSV', xlsx: 'Excel' };
 
 type PendingAction = { kind: 'copy' | 'restore'; versionId: string };
+
+/** 版の由来の表示（「版 2 から作成」）。一覧に無い版（閲覧者には承認した版だけを出す）は、版 ID を出さずに「別の保存版から作成」とする。 */
+const sourceVersionText = (versions: readonly SsbjVersionSummary[], sourceVersionId: string): string => {
+  const source = versions.find(item => item.id === sourceVersionId);
+  return source ? `版 ${source.versionNumber} から作成` : '別の保存版から作成';
+};
 
 export const SsbjVersions = ({ reportId }: { reportId: string }) => {
   const { report, reload: reloadReport, isLoading: isReportLoading, errorMessage: reportError, isNotFound } =
@@ -226,9 +232,8 @@ export const SsbjVersions = ({ reportId }: { reportId: string }) => {
                           {report.review.approvedVersionId === version.id && <Badge variant="success">承認した版</Badge>}
                         </p>
                         <p className="m-0 text-text-muted">{new Date(version.createdAt).toLocaleString('ja-JP')} · 作成者: {version.creatorName}</p>
-                        {version.sourceVersionId && <p className="m-0 text-text-muted">版 {versions.find(item => item.id === version.sourceVersionId)?.versionNumber ?? version.sourceVersionId} から作成</p>}
+                        {version.sourceVersionId && <p className="m-0 text-text-muted">{sourceVersionText(versions, version.sourceVersionId)}</p>}
                         {version.note && <p className="m-0 text-text-muted">{version.note}</p>}
-                        <SsbjCopyableId value={version.id} label="版 ID" display={`版 ID ${version.id.slice(0, 8)}…`} />
                       </div>
                       <div className="flex flex-wrap items-start gap-2">
                         <Button type="button" size="sm" variant="outline" disabled={busyVersionId !== null} onClick={() => void handleInspect(version.id)}>
@@ -292,7 +297,7 @@ export const SsbjVersions = ({ reportId }: { reportId: string }) => {
                   <ul className="m-0 list-none space-y-2 p-0 text-sm">
                     {history.map(item => (
                       <li key={item.id}>
-                        {FORMAT_LABELS[item.format]} · 版 {item.versionNumber} · {new Date(item.createdAt).toLocaleString('ja-JP')} · {item.versionId}
+                        {FORMAT_LABELS[item.format]} · 版 {item.versionNumber} · {new Date(item.createdAt).toLocaleString('ja-JP')}
                       </li>
                     ))}
                   </ul>

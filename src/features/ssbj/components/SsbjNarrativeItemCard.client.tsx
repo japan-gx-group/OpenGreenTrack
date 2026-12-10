@@ -47,9 +47,8 @@ import {
   isCurrentSsbjNarrativeTemplateInput,
 } from '../utils/narrativeTemplateChoice';
 import { ssbjScrollBehavior } from '../utils/editorScroll';
-import { formatParagraphReference, ssbjRequirementsOfItem } from '../utils/requirementMaster';
+import { formatRequirementReferences, ssbjItemLabel, ssbjRequirementsOfItem } from '../utils/requirementMaster';
 import { SSBJ_STICKY_SCROLL_MARGIN } from '../utils/stickyTop';
-import { SsbjCopyableId } from './SsbjCopyableId.client';
 import { SsbjNarrativeTemplateChoices } from './SsbjNarrativeTemplateChoices.client';
 
 const PRIORITY_LABELS = { core: '◎', basic: '○' } as const;
@@ -256,9 +255,8 @@ export const SsbjNarrativeItemCard = ({
     >
       <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="m-0 text-sm font-bold">{entry.item?.label ?? entry.itemId}</h3>
-          {/* 項目 ID は名前より控えめに出し、問い合わせなどで使えるようコピーできるようにする。 */}
-          <SsbjCopyableId value={entry.itemId} label="項目 ID" />
+          {/* 項目 ID・要求 ID は画面に出さない（CSV・Excel などの出力にだけ残す）。項目は名前、要求は項番号で見分ける。 */}
+          <h3 className="m-0 text-sm font-bold">{ssbjItemLabel(itemId)}</h3>
         </div>
         <div className="flex items-center gap-2">
           {entry.item?.kind === 'company_supplement' && <Badge variant="outline">企業固有の補足</Badge>}
@@ -278,7 +276,7 @@ export const SsbjNarrativeItemCard = ({
             <li key={requirement.id}>
               {PRIORITY_LABELS[requirement.priority]} {requirement.summary}
               <span className="text-text-subtle">
-                （{requirement.references.map(formatParagraphReference).join('・')}・{requirement.id}）
+                （{formatRequirementReferences(requirement)}）
               </span>
             </li>
           ))}

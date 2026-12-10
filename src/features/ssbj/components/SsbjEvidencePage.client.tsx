@@ -1,6 +1,10 @@
 'use client';
 
 // 項目ごとの根拠文書参照。保管先などの内部記録は開示用参照文とは別に表示する。
+// どの文章の項目の根拠かは、「章」と「項目」（その章の文章の項目を名前で選ぶ）の 2 つの選択で決め、保存する項目 ID（`章.項目`）は
+// アプリが選んだ項目から決める（利用者に識別子を入力させない。画面にも項目 ID を出さない）。保存の形と検証は変えていない。
+// 以前に識別子を手で入れた、要求項目マスターに無い項目の根拠は、編集するときに「（一覧に無い項目）」として選べるように残す
+// （勝手に書き換えない）。新しく選べるのはマスターの項目だけ。
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, FileCheck2, FileSearch, Pencil, Plus, Trash2 } from 'lucide-react';
@@ -29,6 +33,9 @@ import {
   EMPTY_SSBJ_EVIDENCE_FORM, normalizeSsbjEvidenceInput, toSsbjEvidenceFormValues,
   validateSsbjEvidenceInput, type SsbjEvidenceFormValues,
 } from '../utils/evidence';
+import { isSsbjItemId } from '../utils/ids';
+import { findSsbjNarrativeItem, ssbjNarrativeItemsOfSection } from '../utils/requirementMaster';
+import { formatLinkTargetWithLabel } from '../utils/riskOpportunity';
 import { SsbjTrialNotice } from './SsbjTrialNotice';
 import { useSsbjMyRole } from '../hooks/useSsbjMyRole';
 import { isSsbjReadOnly } from '../utils/reportStatus';
@@ -106,9 +113,13 @@ export const SsbjEvidencePage = ({ reportId }: { reportId: string }) => {
     }
   };
 
+  // 項目 ID は `章.項目`。章だけ選んで項目をまだ選んでいない間は `章.`（項目は空）にしておく。
   const dot = form.itemId.indexOf('.');
   const section = form.itemId.slice(0, dot) as SsbjSectionId;
-  const slug = form.itemId.slice(dot + 1);
+  const chosenItemId = isSsbjItemId(form.itemId) ? form.itemId : '';
+  // 編集前から保存されていた、要求項目マスターに無い項目（同じ章を選んでいる間だけ選択肢に出す）。
+  const savedUnknownItemId = editing !== null && editing !== 'new' && !findSsbjNarrativeItem(editing.itemId)
+    && editing.itemId.startsWith(`${section}.`) ? editing.itemId : null;
 
   return (
     <div className="page-content gt-scroll relative">
@@ -144,7 +155,7 @@ export const SsbjEvidencePage = ({ reportId }: { reportId: string }) => {
                   {list.items.map(item => (
                     <li key={item.id} className="rounded-lg border border-border p-4">
                       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-                        <div><p className="text-xs text-text-muted">{item.itemId} · 資料名（内部記録）</p><h3 className="text-sm font-bold">{item.documentTitle}</h3></div>
+                        <div><p className="text-xs text-text-muted">{formatLinkTargetWithLabel(item.itemId)} · 資料名（内部記録）</p><h3 className="text-sm font-bold">{item.documentTitle}</h3></div>
                         <div className="flex flex-wrap gap-2">
                           {/* 照合は何も保存しないため、承認済みでも出す。 */}
                           {item.fileSha256 && <Button type="button" variant="outline" size="sm" onClick={() => setVerifying(item)}><FileSearch size={14} />照合</Button>}
@@ -187,13 +198,20 @@ export const SsbjEvidencePage = ({ reportId }: { reportId: string }) => {
               <DialogDescription>変更は作業中の内容です。固定版に残すにはレポート詳細で「保存版を作成」を押してください。</DialogDescription>
             </DialogHeader>
             <div className="flex flex-col gap-1"><Label htmlFor="evidence-section">章</Label>
-              <Select value={section} onValueChange={value => setField('itemId', `${value}.${slug}`)} disabled={isSaving}>
+              {/* 章を変えたら、項目は選び直してもらう（別の章の項目を残さない）。 */}
+              <Select value={section} onValueChange={value => setField('itemId', `${value}.`)} disabled={isSaving}>
                 <SelectTrigger id="evidence-section" className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>{SSBJ_SECTION_IDS.map(id => <SelectItem key={id} value={id}>{SSBJ_SECTION_LABELS[id]}</SelectItem>)}</SelectContent>
               </Select>
             </div>
-            <div className="flex flex-col gap-1"><Label htmlFor="evidence-slug">項目の識別子 *</Label>
-              <div className="flex items-center gap-2"><span className="text-xs text-text-muted">{section}.</span><Input id="evidence-slug" value={slug} onChange={event => setField('itemId', `${section}.${event.target.value}`)} placeholder="例: oversight_body" disabled={isSaving} required /></div>
+            <div className="flex flex-col gap-1"><Label htmlFor="evidence-item">項目 *</Label>
+              <Select value={chosenItemId} onValueChange={value => setField('itemId', value)} disabled={isSaving}>
+                <SelectTrigger id="evidence-item" className="w-full"><SelectValue placeholder="項目を選んでください" /></SelectTrigger>
+                <SelectContent>
+                  {ssbjNarrativeItemsOfSection(section).map(item => <SelectItem key={item.id} value={item.id}>{item.label}</SelectItem>)}
+                  {savedUnknownItemId && <SelectItem value={savedUnknownItemId}>（一覧に無い項目）</SelectItem>}
+                </SelectContent>
+              </Select>
             </div>
             <div className="flex flex-col gap-1"><Label htmlFor="evidence-title">資料名（内部記録） *</Label><Input id="evidence-title" value={form.documentTitle} onChange={event => setField('documentTitle', event.target.value)} disabled={isSaving} required /></div>
             <div className="flex flex-col gap-1"><Label htmlFor="evidence-version">版（任意・内部記録）</Label><Input id="evidence-version" value={form.documentVersion} onChange={event => setField('documentVersion', event.target.value)} disabled={isSaving} /></div>

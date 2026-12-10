@@ -32,7 +32,8 @@ import { listSsbjJudgements, saveSsbjJudgement, saveSsbjJudgementQuickChange } f
 import { getMySsbjRole } from '../../services/memberRoleService';
 import { getSsbjReport } from '../../services/reportService';
 import { listSsbjRisksOpportunities } from '../../services/riskOpportunityService';
-import { SSBJ_REQUIREMENTS, findSsbjRequirement } from '../../utils/requirementMaster';
+import { SSBJ_REQUIREMENTS, findSsbjRequirement, formatRequirementReferences } from '../../utils/requirementMaster';
+import type { SsbjRequirementId } from '../../types';
 import { SsbjEditConflictError } from '../../utils/writeError';
 import { SsbjJudgements } from '../SsbjJudgements.client';
 
@@ -65,11 +66,14 @@ const setTextareaValue = (textarea: HTMLTextAreaElement, value: string): void =>
 };
 
 const rows = () => Array.from(document.querySelectorAll<HTMLElement>('[data-testid="ssbj-judgement-row"]'));
+// 画面には要求 ID を出さないため、行は data-requirement-id で探し、読み上げの名前は項番号で探す。
 const rowOf = (requirementId: string) => {
-  const row = rows().find(element => element.textContent?.includes(requirementId));
+  const row = rows().find(element => element.dataset.requirementId === requirementId);
   if (!row) throw new Error(`要求「${requirementId}」の行が見つかりません`);
   return row;
 };
+/** 要求の項番号（一覧の選択欄・チェックの読み上げの名前に使う。例「一般基準 9(4)」）。 */
+const refOf = (requirementId: string) => formatRequirementReferences(findSsbjRequirement(requirementId as SsbjRequirementId)!);
 const buttonIn = (root: ParentNode, text: string) => {
   const button = Array.from(root.querySelectorAll('button')).find(element => element.textContent?.trim().endsWith(text));
   if (!button) throw new Error(`ボタン「${text}」が見つかりません`);
@@ -119,6 +123,20 @@ describe('SsbjJudgements', () => {
     expect(toolbar.classList).toContain('md:top-(--ssbj-sticky-top,0px)');
   });
 
+  it('要求 ID は画面の文字にも読み上げの名前にも出さず、要求は項番号で見分ける', async () => {
+    rendered = render(<SsbjJudgements reportId={report.id} />);
+    await settle();
+    expect(rowOf('REQ-GEN-001').textContent).toContain('一般基準 9(1)');
+    expect(rowOf('REQ-GEN-002').querySelector(`select[aria-label="${refOf('REQ-GEN-002')} の該当性"]`)).not.toBeNull();
+    expect(document.body.textContent).not.toContain('REQ-');
+    const labels = Array.from(document.querySelectorAll('[aria-label]')).map(element => element.getAttribute('aria-label') ?? '');
+    expect(labels.filter(label => label.includes('REQ-'))).toEqual([]);
+    click(buttonIn(rowOf('REQ-GEN-001'), '詳細'));
+    await flush();
+    expect(dialog().textContent).toContain('判断の編集（一般基準 9(1)）');
+    expect(dialog().textContent).not.toContain('REQ-');
+  });
+
   it('未判断・要確認・判断済み、リスク・機会に関連する要求で絞り込める', async () => {
     rendered = render(<SsbjJudgements reportId={report.id} />);
     await settle();
@@ -148,8 +166,8 @@ describe('SsbjJudgements', () => {
   it('一覧で該当性・重要性を続けて選ぶと、その都度保存し、記載しない理由・説明・根拠は変えない', async () => {
     rendered = render(<SsbjJudgements reportId={report.id} />);
     await settle();
-    const applicability = () => rowOf('REQ-GEN-002').querySelector<HTMLSelectElement>('select[aria-label="REQ-GEN-002 の該当性"]')!;
-    const materiality = () => rowOf('REQ-GEN-002').querySelector<HTMLSelectElement>('select[aria-label="REQ-GEN-002 の重要性"]')!;
+    const applicability = () => rowOf('REQ-GEN-002').querySelector<HTMLSelectElement>(`select[aria-label="${refOf('REQ-GEN-002')} の該当性"]`)!;
+    const materiality = () => rowOf('REQ-GEN-002').querySelector<HTMLSelectElement>(`select[aria-label="${refOf('REQ-GEN-002')} の重要性"]`)!;
     await act(async () => { setSelectValue(applicability(), 'applicable'); });
     await settle();
     await act(async () => { setSelectValue(materiality(), 'material'); });
@@ -167,7 +185,7 @@ describe('SsbjJudgements', () => {
     expect(rowOf('REQ-GEN-002').textContent).toContain('要確認');
     expect(rowOf('REQ-GEN-002').textContent).toContain('根拠が未入力');
 
-    await act(async () => { setSelectValue(rowOf('REQ-CLM-020').querySelector<HTMLSelectElement>('select[aria-label="REQ-CLM-020 の重要性"]')!, 'unconfirmed'); });
+    await act(async () => { setSelectValue(rowOf('REQ-CLM-020').querySelector<HTMLSelectElement>(`select[aria-label="${refOf('REQ-CLM-020')} の重要性"]`)!, 'unconfirmed'); });
     await settle();
     expect(vi.mocked(saveSsbjJudgementQuickChange).mock.calls[2][1]).toBe(LOADED_AT);
     expect(vi.mocked(saveSsbjJudgementQuickChange).mock.calls[2][2]).toMatchObject({
@@ -180,28 +198,28 @@ describe('SsbjJudgements', () => {
     rendered = render(<SsbjJudgements reportId={report.id} />);
     await settle();
     expect(listSsbjJudgements).toHaveBeenCalledTimes(1);
-    await act(async () => { setSelectValue(rowOf('REQ-CLM-020').querySelector<HTMLSelectElement>('select[aria-label="REQ-CLM-020 の重要性"]')!, 'unconfirmed'); });
+    await act(async () => { setSelectValue(rowOf('REQ-CLM-020').querySelector<HTMLSelectElement>(`select[aria-label="${refOf('REQ-CLM-020')} の重要性"]`)!, 'unconfirmed'); });
     await settle();
     expect(rowOf('REQ-CLM-020').querySelector('[role="alert"]')?.textContent).toContain('他の画面で更新されました');
     expect(listSsbjJudgements).toHaveBeenCalledTimes(2);
-    expect(rowOf('REQ-CLM-020').querySelector<HTMLSelectElement>('select[aria-label="REQ-CLM-020 の重要性"]')!.value).toBe('material');
+    expect(rowOf('REQ-CLM-020').querySelector<HTMLSelectElement>(`select[aria-label="${refOf('REQ-CLM-020')} の重要性"]`)!.value).toBe('material');
   });
 
   it('一覧の選択でも詳細と同じ検証を通し、通らなければ保存せずに理由を出す', async () => {
     rendered = render(<SsbjJudgements reportId={report.id} />);
     await settle();
     // REQ-CLM-027 は「重要性がない」を理由にしているので、重要性を「重要性あり」にはできない。
-    await act(async () => { setSelectValue(rowOf('REQ-CLM-027').querySelector<HTMLSelectElement>('select[aria-label="REQ-CLM-027 の重要性"]')!, 'material'); });
+    await act(async () => { setSelectValue(rowOf('REQ-CLM-027').querySelector<HTMLSelectElement>(`select[aria-label="${refOf('REQ-CLM-027')} の重要性"]`)!, 'material'); });
     await settle();
     expect(saveSsbjJudgementQuickChange).not.toHaveBeenCalled();
     expect(rowOf('REQ-CLM-027').querySelector('[role="alert"]')?.textContent).toContain('「詳細」から直してください');
-    expect(rowOf('REQ-CLM-027').querySelector<HTMLSelectElement>('select[aria-label="REQ-CLM-027 の重要性"]')!.value).toBe('not_material');
+    expect(rowOf('REQ-CLM-027').querySelector<HTMLSelectElement>(`select[aria-label="${refOf('REQ-CLM-027')} の重要性"]`)!.value).toBe('not_material');
   });
 
   it('案内どおり「詳細」から直して保存すると、行の案内は消える', async () => {
     rendered = render(<SsbjJudgements reportId={report.id} />);
     await settle();
-    const materiality = () => rowOf('REQ-CLM-027').querySelector<HTMLSelectElement>('select[aria-label="REQ-CLM-027 の重要性"]')!;
+    const materiality = () => rowOf('REQ-CLM-027').querySelector<HTMLSelectElement>(`select[aria-label="${refOf('REQ-CLM-027')} の重要性"]`)!;
     await act(async () => { setSelectValue(materiality(), 'material'); });
     await settle();
     expect(rowOf('REQ-CLM-027').querySelector('[role="alert"]')?.textContent).toContain('「詳細」から直してください');
@@ -224,7 +242,7 @@ describe('SsbjJudgements', () => {
       new Promise(resolve => { finish = () => resolve({ ...judgement, updatedAt: SAVED_AT }); }));
     rendered = render(<SsbjJudgements reportId={report.id} />);
     await settle();
-    const applicability = () => rowOf('REQ-GEN-002').querySelector<HTMLSelectElement>('select[aria-label="REQ-GEN-002 の該当性"]')!;
+    const applicability = () => rowOf('REQ-GEN-002').querySelector<HTMLSelectElement>(`select[aria-label="${refOf('REQ-GEN-002')} の該当性"]`)!;
     await act(async () => { setSelectValue(applicability(), 'applicable'); });
     expect(applicability().disabled).toBe(false);
     expect(applicability().getAttribute('aria-busy')).toBe('true');
@@ -243,7 +261,7 @@ describe('SsbjJudgements', () => {
     try {
       rendered = render(<SsbjJudgements reportId={report.id} />);
       await settle();
-      const select = rowOf('REQ-GEN-002').querySelector<HTMLSelectElement>('select[aria-label="REQ-GEN-002 の該当性"]')!;
+      const select = rowOf('REQ-GEN-002').querySelector<HTMLSelectElement>(`select[aria-label="${refOf('REQ-GEN-002')} の該当性"]`)!;
       const down = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true });
       act(() => { select.dispatchEvent(down); });
       expect(showPicker).toHaveBeenCalledTimes(1);
@@ -260,7 +278,7 @@ describe('SsbjJudgements', () => {
   it('一覧で選んだ結果は、詳細を開くとそのまま出て、詳細で保存した結果は一覧に出る（同じ保存結果）', async () => {
     rendered = render(<SsbjJudgements reportId={report.id} />);
     await settle();
-    await act(async () => { setSelectValue(rowOf('REQ-GEN-002').querySelector<HTMLSelectElement>('select[aria-label="REQ-GEN-002 の該当性"]')!, 'not_applicable'); });
+    await act(async () => { setSelectValue(rowOf('REQ-GEN-002').querySelector<HTMLSelectElement>(`select[aria-label="${refOf('REQ-GEN-002')} の該当性"]`)!, 'not_applicable'); });
     await settle();
     click(buttonIn(rowOf('REQ-GEN-002'), '詳細'));
     await flush();
@@ -273,7 +291,7 @@ describe('SsbjJudgements', () => {
       requirementId: 'REQ-GEN-002', applicability: 'not_applicable', materiality: 'unconfirmed', omissionReason: 'none',
       explanation: { disclosure: { state: 'unanswered' }, internalNote: '該当する体制が無い' },
     });
-    expect(rowOf('REQ-GEN-002').querySelector<HTMLSelectElement>('select[aria-label="REQ-GEN-002 の該当性"]')!.value).toBe('not_applicable');
+    expect(rowOf('REQ-GEN-002').querySelector<HTMLSelectElement>(`select[aria-label="${refOf('REQ-GEN-002')} の該当性"]`)!.value).toBe('not_applicable');
     expect(rowOf('REQ-GEN-002').textContent).toContain('判断済み');
   });
 
@@ -316,7 +334,7 @@ describe('SsbjJudgements', () => {
     await act(async () => { click(buttonIn(dialog(), '保存して次の未判断・要確認へ')); });
     await settle();
     expect(vi.mocked(saveSsbjJudgement).mock.calls[0][1].requirementId).toBe('REQ-GEN-001');
-    expect(dialog().textContent).toContain('REQ-APP-002');
+    expect(dialog().textContent).toContain(`判断の編集（${refOf('REQ-APP-002')}）`);
   });
 
   it('ダイアログで判断を編集して保存すると、その要求だけを保存して表示を差し替える', async () => {
@@ -341,7 +359,7 @@ describe('SsbjJudgements', () => {
       },
     );
     expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(rowOf('REQ-CLM-026').querySelector<HTMLSelectElement>('select[aria-label="REQ-CLM-026 の重要性"]')!.value)
+    expect(rowOf('REQ-CLM-026').querySelector<HTMLSelectElement>(`select[aria-label="${refOf('REQ-CLM-026')} の重要性"]`)!.value)
       .toBe('not_material');
   });
 
@@ -426,7 +444,7 @@ describe('SsbjJudgements（詳細のダイアログに保存していない入�
 
 describe('SsbjJudgements（まとめて付ける・選択欄の幅）', () => {
   const checkboxOf = (requirementId: string) =>
-    rowOf(requirementId).querySelector<HTMLElement>(`[role="checkbox"][aria-label="${requirementId} を選ぶ"]`)!;
+    rowOf(requirementId).querySelector<HTMLElement>(`[role="checkbox"][aria-label="${refOf(requirementId)} を選ぶ"]`)!;
   const bulkBar = () => document.querySelector<HTMLElement>('[data-testid="ssbj-judgement-bulk-bar"]');
   const bulkSelect = (label: string) => {
     const labelElement = Array.from(bulkBar()!.querySelectorAll('label')).find(element => element.textContent === label)!;
@@ -451,7 +469,7 @@ describe('SsbjJudgements（まとめて付ける・選択欄の幅）', () => {
       ['REQ-GEN-002', 'applicable', 'material'],
       ['REQ-CLM-002', 'applicable', 'material'],
     ]);
-    expect(rowOf('REQ-GEN-002').querySelector<HTMLSelectElement>('select[aria-label="REQ-GEN-002 の該当性"]')!.value).toBe('applicable');
+    expect(rowOf('REQ-GEN-002').querySelector<HTMLSelectElement>(`select[aria-label="${refOf('REQ-GEN-002')} の該当性"]`)!.value).toBe('applicable');
     expect(bulkBar()).toBeNull();
     expect(document.querySelector('[role="status"]')).toBeNull();
   });
@@ -470,8 +488,9 @@ describe('SsbjJudgements（まとめて付ける・選択欄の幅）', () => {
     await settle();
     expect(bulkBar()?.textContent).toContain('選んだ要求 1 件に');
     expect(bulkBar()?.textContent).toContain('1 件を保存しました。1 件は保存できませんでした');
-    // 探しやすいよう、要求 ID に要求の名前を添える。
-    expect(bulkBar()?.textContent).toContain(`REQ-CLM-002（${findSsbjRequirement('REQ-CLM-002')!.summary}）: 他の画面で先に変更されました`);
+    // 探しやすいよう、項番号に要求の名前を添える（要求 ID は出さない）。
+    expect(bulkBar()?.textContent).toContain(`${refOf('REQ-CLM-002')}（${findSsbjRequirement('REQ-CLM-002')!.summary}）: 他の画面で先に変更されました`);
+    expect(bulkBar()?.textContent).not.toContain('REQ-');
     expect(checkboxOf('REQ-CLM-002').getAttribute('aria-checked')).toBe('true');
     expect(checkboxOf('REQ-GEN-002').getAttribute('aria-checked')).toBe('false');
   });
@@ -486,7 +505,7 @@ describe('SsbjJudgements（まとめて付ける・選択欄の幅）', () => {
     expect(bulkBar()?.textContent).toContain('選んだ要求 2 件に');
 
     setSelectValue(filterSelect(), 'needs_review');
-    expect(rows().some(row => row.textContent?.includes('REQ-GEN-002'))).toBe(false);
+    expect(rows().some(row => row.dataset.requirementId === 'REQ-GEN-002')).toBe(false);
     expect(bulkBar()).toBeNull();
     click(checkboxOf('REQ-APP-002'));
     expect(bulkBar()?.textContent).toContain('選んだ要求 1 件に');
@@ -509,10 +528,10 @@ describe('SsbjJudgements（まとめて付ける・選択欄の幅）', () => {
     click(checkboxOf('REQ-CLM-002'));
     // REQ-GEN-002 の該当性を一覧で付けると「要確認」になり、「未判断」の表示から外れる。
     await act(async () => {
-      setSelectValue(rowOf('REQ-GEN-002')!.querySelector<HTMLSelectElement>('select[aria-label="REQ-GEN-002 の該当性"]')!, 'applicable');
+      setSelectValue(rowOf('REQ-GEN-002')!.querySelector<HTMLSelectElement>(`select[aria-label="${refOf('REQ-GEN-002')} の該当性"]`)!, 'applicable');
     });
     await settle();
-    expect(rows().some(row => row.textContent?.includes('REQ-GEN-002'))).toBe(false);
+    expect(rows().some(row => row.dataset.requirementId === 'REQ-GEN-002')).toBe(false);
     expect(bulkBar()?.textContent).toContain('選んだ要求 1 件に');
     vi.mocked(saveSsbjJudgementQuickChange).mockClear();
     setSelectValue(bulkSelect('重要性'), 'material');

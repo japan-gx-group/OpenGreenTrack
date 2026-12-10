@@ -17,7 +17,7 @@ import {
   type SsbjTimeHorizon,
 } from '../types';
 import { isSsbjItemId, isSsbjSectionId } from './ids';
-import { findSsbjNarrativeItem } from './requirementMaster';
+import { SSBJ_UNKNOWN_ITEM_LABEL, findSsbjNarrativeItem } from './requirementMaster';
 
 export const SSBJ_RISK_TITLE_MAX_LENGTH = 200;
 export const SSBJ_RISK_TEXT_MAX_LENGTH = 4000;
@@ -81,23 +81,15 @@ export const sortLinkTargets = (targets: SsbjLinkTarget[]): SsbjLinkTarget[] =>
   });
 
 /**
- * 関連先の表示。章なら章名（例「戦略」）、項目なら章名と項目 ID（例「戦略：strategy.climate_resilience」）。
- * 項目の名称は要求項目マスター・文章画面ができるまで無いため、ID をそのまま出す。
- */
-export const formatLinkTarget = (target: SsbjLinkTarget): string => {
-  const sectionLabel = SSBJ_SECTION_LABELS[sectionOfLinkTarget(target)];
-  return isSsbjSectionId(target) ? sectionLabel : `${sectionLabel}：${target}`;
-};
-
-/**
- * 関連先の表示（入力画面用）。項目が要求項目マスターにあれば項目名を出す（例「戦略：ビジネス・モデルとバリュー・チェーンへの影響」）。
- * マスターに無い項目（以前に識別子を手で入れたもの）は、ID のままと分かるように出す。
+ * 関連先の表示（入力画面・一覧・プレビュー・版の比較で共通）。章なら章名（例「戦略」）、項目が要求項目マスターにあれば
+ * 章名と項目名を出す（例「戦略：ビジネス・モデルとバリュー・チェーンへの影響」）。
+ * 画面には項目 ID を出さないため、マスターに無い項目（以前に識別子を手で入れたもの）は「戦略：一覧に無い項目」と出す
+ * （項目 ID は CSV・Excel などの出力にだけ残す）。
  */
 export const formatLinkTargetWithLabel = (target: SsbjLinkTarget): string => {
   const sectionLabel = SSBJ_SECTION_LABELS[sectionOfLinkTarget(target)];
   if (isSsbjSectionId(target)) return sectionLabel;
-  const item = findSsbjNarrativeItem(target);
-  return item ? `${sectionLabel}：${item.label}` : `${sectionLabel}：${target}（要求項目マスターに無い項目）`;
+  return `${sectionLabel}：${findSsbjNarrativeItem(target)?.label ?? SSBJ_UNKNOWN_ITEM_LABEL}`;
 };
 
 /** 関連先が章か、要求項目マスターにある項目か（マスターに無い任意の識別子は正式な項目として扱わない）。 */
@@ -167,7 +159,8 @@ export const validateSsbjRiskOpportunityInput = (
     target => isSsbjItemId(target) && !isKnownLinkTarget(target) && !savedLinkTargets.includes(target),
   );
   if (unknownTargets.length > 0) {
-    errors.push(`要求項目マスターに無い項目は関連付けられません（${unknownTargets.join('、')}）。一覧から項目を選んでください`);
+    // 画面に出す文言なので、項目 ID ではなく章名で知らせる（「戦略：一覧に無い項目」）。
+    errors.push(`要求項目マスターに無い項目は関連付けられません（${unknownTargets.map(formatLinkTargetWithLabel).join('、')}）。一覧から項目を選んでください`);
   }
   return errors;
 };

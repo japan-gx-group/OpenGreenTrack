@@ -21,6 +21,7 @@ export type SsbjEvidenceFormValues = {
 };
 
 export const EMPTY_SSBJ_EVIDENCE_FORM: SsbjEvidenceFormValues = {
+  // 章（ガバナンス）だけ選んだ状態。項目は画面で選び、項目 ID（`章.項目`）はアプリが決める。
   itemId: 'governance.',
   documentTitle: '',
   documentVersion: '',
@@ -55,7 +56,8 @@ export const normalizeSsbjEvidenceInput = (values: SsbjEvidenceFormValues): Ssbj
 
 export const validateSsbjEvidenceInput = (input: SsbjEvidenceInput): string[] => {
   const errors: string[] = [];
-  if (!isSsbjItemId(input.itemId)) errors.push('項目IDの形式が正しくありません');
+  // 項目は画面で選ぶ（項目 ID はアプリが決める）ので、形式に合わないのは項目をまだ選んでいないとき。
+  if (!isSsbjItemId(input.itemId)) errors.push('項目を選んでください');
   if (!input.documentTitle) errors.push('資料名を入力してください');
   if (input.disclosure.state === 'answered' && !input.disclosure.value) {
     errors.push('開示用参照文を入力してください');

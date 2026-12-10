@@ -88,14 +88,18 @@ beforeEach(() => {
 afterEach(() => { rendered?.unmount(); rendered = null; vi.clearAllMocks(); });
 
 describe('SsbjNarratives', () => {
-  it('マスターの全項目を章ごとに並べ、文章の無い項目は未入力、要求と項番号を出す', async () => {
+  it('マスターの全項目を章ごとに並べ、文章の無い項目は未入力、要求と項番号を出す（項目 ID・要求 ID は出さない）', async () => {
     rendered = render(<SsbjNarratives reportId={report.id} />);
     await settle();
     expect(cards()).toHaveLength(SSBJ_NARRATIVE_ITEMS.length);
     const oversight = cardOf('監督する機関・責任者');
     expect(oversight.textContent).toContain('当社では、取締役会が気候関連のリスク及び機会を監督している。');
-    expect(oversight.textContent).toContain('REQ-GEN-001');
+    expect(oversight.textContent).toContain('（一般基準 9(1)）');
     expect(oversight.textContent).toContain('気候基準 10(1)');
+    expect(oversight.querySelector('button[aria-label="項目 ID をコピー"]')).toBeNull();
+    // 文章の画面（文章以外の画面で入力する要求の案内を含む）には、項目 ID・要求 ID を出さない。
+    const shown = rendered.container.textContent ?? '';
+    expect(shown).not.toMatch(/REQ-|governance\.|strategy\.|risk_management\.|metrics_targets\./);
     expect(cardOf('経営者の役割').textContent).toContain('未入力');
     expect(cardOf('ビジネス・モデルとバリュー・チェーンへの影響').textContent).toContain('未確認');
   });
@@ -105,6 +109,8 @@ describe('SsbjNarratives', () => {
     await settle();
     const link = Array.from(rendered.container.querySelectorAll('a')).find(a => a.textContent === 'リスク・機会');
     expect(link?.getAttribute('href')).toBe(`/ssbj/${report.id}/risks`);
+    // 要求は名前と項番号で案内する（要求 ID は出さない）。
+    expect(link?.closest('li')?.textContent).toMatch(/^企業の見通しに影響しうると識別したリスク・機会（一般基準 14\(1\)） → リスク・機会$/);
   });
 
   it('項目を編集して保存すると、その項目だけを保存して表示を差し替える', async () => {
