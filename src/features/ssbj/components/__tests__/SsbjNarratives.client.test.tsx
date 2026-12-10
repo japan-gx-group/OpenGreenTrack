@@ -152,7 +152,7 @@ describe('SsbjNarratives（穴埋めテンプレート・2 画面エディタ・
     const card = cardOf('経営者の役割');
     click(buttonIn(card, '編集'));
     click(buttonIn(card, '選択肢から下書きを作る'));
-    click(buttonIn(card, '下書きを本文に入れる'));
+    click(buttonIn(card, '下書きを本文に挿入'));
     const textarea = card.querySelector<HTMLTextAreaElement>('textarea[aria-label="開示する文章"]')!;
     expect(textarea.value).toBe('【管理を任せている先】【管理のための統制・手続】');
     expect(card.querySelector('select')?.value).toBe('answered');
@@ -170,7 +170,7 @@ describe('SsbjNarratives（穴埋めテンプレート・2 画面エディタ・
     const saveDraftAsUnconfirmed = async (card: HTMLElement) => {
       click(buttonIn(card, '編集'));
       click(buttonIn(card, '選択肢から下書きを作る'));
-      click(buttonIn(card, '下書きを本文に入れる'));
+      click(buttonIn(card, '下書きを本文に挿入'));
       setTextareaValue(card.querySelector<HTMLTextAreaElement>('textarea[aria-label="開示する文章"]')!, DRAFT);
       await act(async () => { click(buttonIn(card, '保存')); });
       expect(card.querySelector('[role="alert"]')?.textContent).toContain('文章を内部メモに移してから');
@@ -290,7 +290,7 @@ describe('SsbjNarratives（穴埋めテンプレート・2 画面エディタ・
       const values = ['yearly', 'hearing', 'likelihood_and_impact', 'not_used', 'unchanged'];
       choiceSelects(card).forEach((select, index) => setSelectValue(select, values[index]));
       expect(card.querySelector('[data-testid="ssbj-template-draft"]')?.textContent).toBe(riskProcessDraft);
-      click(buttonIn(card, '下書きを本文に入れる'));
+      click(buttonIn(card, '下書きを本文に挿入'));
       expect(bodyOf(card).value).toBe(riskProcessDraft);
       setTextareaValue(bodyOf(card), `${riskProcessDraft}リスク管理委員会が結果を確認している。`);
       await act(async () => { click(buttonIn(card, '保存')); });
@@ -319,7 +319,7 @@ describe('SsbjNarratives（穴埋めテンプレート・2 画面エディタ・
       click(buttonIn(card, '選択肢から下書きを作る'));
       const values = ['yearly', 'hearing', 'likelihood_and_impact', 'not_used', 'unchanged'];
       choiceSelects(card).forEach((select, index) => setSelectValue(select, values[index]));
-      click(buttonIn(card, '下書きを本文に入れる'));
+      click(buttonIn(card, '下書きを本文に挿入'));
       await act(async () => { click(buttonIn(card, '保存')); });
       await settle();
       expect(saveSsbjNarrative).not.toHaveBeenCalled();
@@ -350,7 +350,7 @@ describe('SsbjNarratives（穴埋めテンプレート・2 画面エディタ・
       click(buttonIn(card, '選択肢から下書きを作る'));
       const values = ['yearly', 'hearing', 'likelihood_and_impact', 'not_used', 'unchanged'];
       choiceSelects(card).forEach((select, index) => setSelectValue(select, values[index]));
-      click(buttonIn(card, '下書きを本文に入れる'));
+      click(buttonIn(card, '下書きを本文に挿入'));
       setTextareaValue(bodyOf(card), ` ${riskProcessDraft}\n\n`);
       await act(async () => { click(buttonIn(card, '保存')); });
       await settle();
@@ -378,8 +378,8 @@ describe('SsbjNarratives（穴埋めテンプレート・2 画面エディタ・
       click(buttonIn(card, '編集'));
       click(buttonIn(card, '選択肢から下書きを作る'));
       setSelectValue(choiceSelects(card)[0], 'yearly');
-      expect(choicesOf(card)?.textContent).toContain('まだ選んでいない欄');
-      click(buttonIn(card, '下書きを本文に入れる'));
+      expect(choicesOf(card)?.textContent).toContain('未選択の欄');
+      click(buttonIn(card, '下書きを本文に挿入'));
       expect(bodyOf(card).value).toContain('【識別の方法】');
       await act(async () => { click(buttonIn(card, '保存')); });
       await settle();
@@ -395,7 +395,7 @@ describe('SsbjNarratives（穴埋めテンプレート・2 画面エディタ・
       click(buttonIn(card, '選択肢から下書きを作る'));
       setSelectValue(choiceSelects(card)[0], 'sustainability');
       setSelectValue(choiceSelects(card)[1], 'board');
-      click(buttonIn(card, '下書きを本文の後ろに追加'));
+      click(buttonIn(card, '下書きを本文の末尾に追加'));
       expect(bodyOf(card).value).toBe(
         '当社では、取締役会が気候関連のリスク及び機会を監督している。\n\n' +
         'サステナビリティ関連（気候関連を含む）のリスク及び機会は、取締役会が監督している。',
@@ -465,9 +465,9 @@ describe('SsbjNarratives（穴埋めテンプレート・2 画面エディタ・
       click(buttonIn(card, '編集'));
       click(buttonIn(card, '選択肢から下書きを作る'));
       setSelectValue(choiceSelects(card)[0], 'parent_policy');
-      click(buttonIn(card, '下書きを本文に入れる'));
+      click(buttonIn(card, '下書きを本文に挿入'));
       setSelectValue(choiceSelects(card)[0], 'own_structure');
-      click(buttonIn(card, '下書きを本文の後ろに追加'));
+      click(buttonIn(card, '下書きを本文の末尾に追加'));
       expect(bodyOf(card).value).toBe(
         '当社は、親会社の【方針・規程の名称】に従って、リスク及び機会を管理している。\n\n当社独自の体制・手続として、【体制・手続の内容】を設けている。',
       );
