@@ -1,6 +1,6 @@
 'use client';
 
-// 四本柱と企業固有の補足の文章の画面（T05。/ssbj/[reportId]/narratives）。
+// ガバナンス・戦略等の文章（企業固有の補足を含む）の画面（T05。/ssbj/[reportId]/narratives）。
 // 要求項目マスターの文章の項目を章ごとに並べ、項目ごとに開示する文章と内部メモを編集する。
 // 同じ章で文章以外の画面で答える要求（リスク・機会、GHG、基本情報など）は、どこで答えるかを案内する。
 // 変更は作業中の内容で、保存版にはレポート詳細の「保存版を作成」で残す（docs/ssbj-spec.md §8）。
@@ -8,7 +8,9 @@
 // 保存していない文章がある間は、見出しの横に「未保存 n」を出し、画面を離れる操作を止めて聞く
 // （タブを閉じる・再読み込みはブラウザの確認、アプリの中の移動は SsbjUnsavedChangesDialog）。
 // 左で扱っている項目（編集を始めた・フォーカスした）へ右のプレビューも動き、右の項目を押すと左のその入力カードへ移る。
+// 項目の「保存して次へ」で保存したら、画面の並びで次の入力済みでない項目の編集を開く。
 
+import { useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, FileCheck2 } from 'lucide-react';
 import { PageHeading } from '@/components/layout/PageHeading';
@@ -30,14 +32,14 @@ import {
   type SsbjRequirement,
   type SsbjSectionId,
 } from '../types';
-import { mergeSsbjNarrativeDrafts, ssbjNarrativeEntriesOfSection } from '../utils/narrative';
+import { mergeSsbjNarrativeDrafts, ssbjNarrativeEntriesOfSection, ssbjNextNarrativeToEdit } from '../utils/narrative';
 import { useSsbjMyRole } from '../hooks/useSsbjMyRole';
 import { isSsbjReadOnly } from '../utils/reportStatus';
 import { SSBJ_REQUIREMENTS, findSsbjNarrativeItem } from '../utils/requirementMaster';
 import { SsbjEditorLayout } from './SsbjEditorLayout.client';
 import { SsbjLockedNotice } from './SsbjLockedNotice';
 import { SsbjRoleNotice } from './SsbjRoleNotice';
-import { SsbjNarrativeItemCard } from './SsbjNarrativeItemCard.client';
+import { SsbjNarrativeItemCard, type SsbjNarrativeItemCardHandle } from './SsbjNarrativeItemCard.client';
 import { SsbjTrialNotice } from './SsbjTrialNotice';
 import { SsbjUnsavedChangesDialog } from './SsbjUnsavedChangesDialog.client';
 
@@ -56,7 +58,7 @@ const OtherRequirements = ({ reportId, requirements }: { reportId: string; requi
   if (others.length === 0) return null;
   return (
     <div className="rounded-md border border-border px-4 py-3 text-xs text-text-muted">
-      <p className="m-0 mb-1 font-semibold">この章のほかの要求（文章以外の画面で答えます）</p>
+      <p className="m-0 mb-1 font-semibold">文章以外の画面で入力する要求項目</p>
       <ul className="m-0 flex list-none flex-col gap-1 p-0">
         {others.map(requirement => {
           const kind = requirement.inputTarget.kind as keyof typeof OTHER_TARGETS;
@@ -98,13 +100,28 @@ export const SsbjNarratives = ({ reportId }: { reportId: string }) => {
     replace(await saveSsbjNarrative(report, itemId, text, templateInput));
   };
 
+  // 項目ごとのカードの操作（「保存して次へ」で次の項目の編集を開くため）。
+  const cardHandles = useRef(new Map<SsbjItemId, SsbjNarrativeItemCardHandle>());
+  const cardRefOf = useCallback((itemId: SsbjItemId) => (handle: SsbjNarrativeItemCardHandle | null) => {
+    if (handle) cardHandles.current.set(itemId, handle);
+    else cardHandles.current.delete(itemId);
+  }, []);
+  const entriesBySection = SSBJ_SECTION_IDS.map(sectionId => ({
+    sectionId,
+    entries: ssbjNarrativeEntriesOfSection(sectionId, narratives),
+  }));
+  const saveAndNext = (itemId: SsbjItemId) => {
+    const next = ssbjNextNarrativeToEdit(entriesBySection.flatMap(section => section.entries), itemId);
+    if (next) cardHandles.current.get(next)?.openForEdit();
+  };
+
   const requirementsOf = (sectionId: SsbjSectionId | null) =>
     SSBJ_REQUIREMENTS.filter(requirement => requirement.sectionId === sectionId);
 
   return (
     <div className="page-content gt-scroll relative">
       <PageHeading
-        title="四本柱の文章"
+        title="ガバナンス・戦略等の文章"
         titleAside={dirtyItemIds.length > 0 ? (
           <Badge variant="warning" data-testid="ssbj-narratives-unsaved-count">未保存 {dirtyItemIds.length}</Badge>
         ) : null}
@@ -134,7 +151,7 @@ export const SsbjNarratives = ({ reportId }: { reportId: string }) => {
           </div>
         )}
         {reportLoading || narrativesLoading ? (
-          <Card><LoadingIndicator label="四本柱の文章を読み込んでいます..." /></Card>
+          <Card><LoadingIndicator label="ガバナンス・戦略等の文章を読み込んでいます..." /></Card>
         ) : isNotFound ? (
           <Card className="flex flex-col items-center justify-center py-16 text-center">
             <FileCheck2 aria-hidden="true" size={48} className="mb-3 text-text-muted opacity-50" />
@@ -152,10 +169,9 @@ export const SsbjNarratives = ({ reportId }: { reportId: string }) => {
             }}
           >
             <Card>
+              {/* 日本語の文を JSX の途中で改行すると、表示で改行が空白になるため 1 行で書く */}
               <p className="m-0 text-sm text-text-muted">
-                要求項目マスター（暫定版）の項目ごとに、開示する文章を書きます。1 つの文章で、一般開示基準と気候関連開示基準の
-                同じ趣旨の要求にまとめて答えます。「〜していない」場合は、非該当ではなく「していない」と書いて入力済みにします。
-                変更は作業中の内容で、保存版にはレポート詳細の「保存版を作成」で残します。
+                要求項目マスター（暫定版）の項目ごとに、開示する文章を書きます。1 つの文章で、一般開示基準と気候関連開示基準の同じ趣旨の要求にまとめて答えます。「〜していない」場合は、非該当ではなく「していない」と書いて入力済みにします。変更は作業中の内容です。保存版は、レポート詳細の「保存版を作成」で残します。
               </p>
               <nav aria-label="章" className="mt-3 flex flex-wrap gap-2">
                 {SSBJ_SECTION_IDS.map(sectionId => (
@@ -165,10 +181,10 @@ export const SsbjNarratives = ({ reportId }: { reportId: string }) => {
                 ))}
               </nav>
             </Card>
-            {SSBJ_SECTION_IDS.map(sectionId => (
+            {entriesBySection.map(({ sectionId, entries }) => (
               <section key={sectionId} id={`ssbj-narratives-${sectionId}`} className="flex flex-col gap-3">
                 <h2 className="m-0 text-base font-bold">{SSBJ_SECTION_LABELS[sectionId]}</h2>
-                {ssbjNarrativeEntriesOfSection(sectionId, narratives).map(entry => (
+                {entries.map(entry => (
                   <SsbjNarrativeItemCard
                     key={entry.itemId}
                     entry={entry}
@@ -179,6 +195,8 @@ export const SsbjNarratives = ({ reportId }: { reportId: string }) => {
                     isActive={itemFocus.activeItemId === entry.itemId}
                     onActivate={itemFocus.activate}
                     editRequest={itemFocus.editRequest}
+                    onSaveAndNext={saveAndNext}
+                    ref={cardRefOf(entry.itemId)}
                   />
                 ))}
                 <OtherRequirements reportId={reportId} requirements={requirementsOf(sectionId)} />

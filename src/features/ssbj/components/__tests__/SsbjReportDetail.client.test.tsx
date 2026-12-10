@@ -53,6 +53,7 @@ vi.mock('../../services/memberRoleService', async importOriginal => ({
 
 import {
   fictionalOgtCandidates,
+  fictionalReductionTarget,
   fictionalSnapshot,
   fictionalSupplierReferences,
 } from '../../__fixtures__/fictionalReport';
@@ -123,6 +124,20 @@ describe('SsbjReportDetail', () => {
       dt => dt.textContent === '参照する基準の版',
     );
     expect(standardVersionRow?.nextElementSibling?.textContent).toBe('未入力');
+  });
+
+  it('閲覧者が詳細に戻った場合も、プレビューと保存履歴と出力だけを移動先に表示する', async () => {
+    vi.mocked(getMySsbjRole).mockResolvedValue('viewer');
+    vi.mocked(getSsbjReport).mockResolvedValue({
+      ...REPORT,
+      review: { ...REPORT.review, status: 'approved', approvedVersionId: '5b1f0000-0000-4000-8000-000000000004' },
+    });
+    const { container } = await renderScreen();
+    const contents = Array.from(container.querySelectorAll('h2'))
+      .find(heading => heading.textContent === 'レポートの内容')?.closest('[data-slot="card"]');
+    expect(contents).not.toBeNull();
+    const contentLinks = Array.from(contents!.querySelectorAll(`a[href^="/ssbj/${REPORT.id}/"]`), link => link.getAttribute('href'));
+    expect(contentLinks).toEqual([`/ssbj/${REPORT.id}/preview`, `/ssbj/${REPORT.id}/versions`]);
   });
 
   it('存在しない・他組織のレポートは「見つかりません」を表示し、内容を出さない', async () => {
@@ -472,6 +487,7 @@ describe('SsbjReportDetail（依頼の前の点検表）', () => {
       candidates: fictionalOgtCandidates.map(candidate => (candidate.scope === 1 && candidate.scope3CategoryId === null
         ? { ...candidate, value: { state: 'answered', value: '999.000' } } as typeof candidate : candidate)),
       suppliers: fictionalSupplierReferences,
+      reductionTarget: fictionalReductionTarget,
     });
     const { container } = await renderWithOverview();
 
