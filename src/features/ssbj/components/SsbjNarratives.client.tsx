@@ -1,6 +1,6 @@
 'use client';
 
-// 四本柱と企業固有の補足の文章の画面（T05。/ssbj/[reportId]/narratives）。
+// ガバナンス・戦略等の文章（企業固有の補足を含む）の画面（T05。/ssbj/[reportId]/narratives）。
 // 要求項目マスターの文章の項目を章ごとに並べ、項目ごとに開示する文章と内部メモを編集する。
 // 同じ章で文章以外の画面で答える要求（リスク・機会、GHG、基本情報など）は、どこで答えるかを案内する。
 // 変更は作業中の内容で、保存版にはレポート詳細の「保存版を作成」で残す（docs/ssbj-spec.md §8）。
@@ -65,7 +65,7 @@ const OtherRequirements = ({ reportId, requirements }: { reportId: string; requi
   if (others.length === 0) return null;
   return (
     <div className="rounded-md border border-border px-4 py-3 text-xs text-text-muted">
-      <p className="m-0 mb-1 font-semibold">この章のほかの要求（文章以外の画面で答えます）</p>
+      <p className="m-0 mb-1 font-semibold">文章以外の画面で入力する要求項目</p>
       <ul className="m-0 flex list-none flex-col gap-1 p-0">
         {others.map(requirement => {
           const kind = requirement.inputTarget.kind as keyof typeof OTHER_TARGETS;
@@ -181,10 +181,9 @@ export const SsbjNarratives = ({ reportId }: { reportId: string }) => {
             }}
           >
             <Card>
+              {/* 日本語の文を JSX の途中で改行すると、表示で改行が空白になるため 1 行で書く */}
               <p className="m-0 text-sm text-text-muted">
-                要求項目マスター（暫定版）の項目ごとに、開示する文章を書きます。1 つの文章で、一般開示基準と気候関連開示基準の
-                同じ趣旨の要求にまとめて答えます。「〜していない」場合は、非該当ではなく「していない」と書いて入力済みにします。
-                変更は作業中の内容で、保存版にはレポート詳細の「保存版を作成」で残します。
+                要求項目マスター（暫定版）の項目ごとに、開示する文章を書きます。1 つの文章で、一般開示基準と気候関連開示基準の同じ趣旨の要求にまとめて答えます。「〜していない」場合は、非該当ではなく「していない」と書いて入力済みにします。変更は作業中の内容です。保存版は、レポート詳細の「保存版を作成」で残します。
               </p>
             </Card>
             <SsbjNarrativeToc sections={entriesBySection} onlyUnanswered={onlyUnanswered} onOnlyUnansweredChange={setOnlyUnanswered} />

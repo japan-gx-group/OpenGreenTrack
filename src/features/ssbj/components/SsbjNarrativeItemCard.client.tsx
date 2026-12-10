@@ -1,6 +1,6 @@
 'use client';
 
-// 四本柱・補足の文章（T05）の 1 項目のカード。対応する要求と項番号、記載ガイド・記載例、文章の表示と編集を出す。
+// ガバナンス・戦略等の文章（企業固有の補足を含む。T05）の 1 項目のカード。対応する要求と項番号、記載ガイド・記載例、文章の表示と編集を出す。
 // 未入力・未確認・非該当は状態のラベルで出し、空欄や「なし」にしない。内部メモは開示しないことを明示する（docs/ssbj-spec.md §5）。
 // 編集中は、選択肢から下書きを作って本文に入れられ（SsbjNarrativeTemplateChoices）、残っている【 】の数を出す。
 // 入口はこの 1 つで、何も選ばずに入れた下書きが【 】の穴埋めの文例になる。入力中の内容は onDraftChange で親に渡す
@@ -12,8 +12,11 @@
 // 枠で目立たせる。右のプレビューで押された（editRequest）ら、このカードへ移って編集を始める（編集させないときは移るだけ）。
 // 編集中は、開示する文章の字数を上限と並べて出す。
 // 本文の欄は状態にかかわらず書ける。書き始めると状態が「入力済み」になる（useSsbjNarrativeForm の setText）。
+// 本文の欄には、状態にかかわらず入力中の本文を出す。「未確認」「非該当」にしても前の本文を隠さない
+// （隠したまま書き始めると、前の本文が知らせなしに新しい文字で置き換わるため）。そのとき本文が保存されないことは欄の下で知らせる。
 // 「保存して次へ」で保存したら、親（onSaveAndNext）が次の項目の編集を開く。親は ref の openForEdit で、
 // その項目へ移って編集を始めさせる。編集中は Ctrl+S（Mac は ⌘S）で保存し、何も変えていなければ Esc で編集をやめる。
+// 日本語入力の変換中のキー（変換の取り消しの Esc など）は変換の操作なので、保存・編集の終了には使わない。
 
 import { useEffect, useId, useImperativeHandle, useRef, useState, type KeyboardEvent, type Ref } from 'react';
 import { ListChecks, Pencil } from 'lucide-react';
@@ -187,6 +190,9 @@ export const SsbjNarrativeItemCard = ({
   };
 
   const onFormKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
+    // 変換中のキーは変換の操作なので何もしない（SearchableSelect と同じ判定）。
+    // isComposing に加えて keyCode 229 も見るのは、変換確定直後の keydown を isComposing=false・keyCode=229 で届けるブラウザがあるため。
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (isSaveShortcut(event)) {
       event.preventDefault();
       nextAfterSaveRef.current = false;
@@ -293,7 +299,7 @@ export const SsbjNarrativeItemCard = ({
                 input={form.values.templateInput}
                 onChange={form.setTemplateInput}
                 onInsert={form.insertDraft}
-                hasBody={isTextEnabled && form.values.text.trim() !== ''}
+                hasBody={form.values.text.trim() !== ''}
                 disabled={form.isSaving}
               />
             )}
@@ -304,7 +310,7 @@ export const SsbjNarrativeItemCard = ({
               rows={4}
               maxLength={SSBJ_NARRATIVE_TEXT_MAX_LENGTH}
               placeholder={isTextEnabled ? '開示に載せる文章を入力してください' : '書き始めると、状態が「入力済み」になります'}
-              value={isTextEnabled ? form.values.text : ''}
+              value={form.values.text}
               disabled={form.isSaving}
               onChange={event => form.setText(event.target.value)}
             />
@@ -313,9 +319,14 @@ export const SsbjNarrativeItemCard = ({
                 {form.values.text.length} / {SSBJ_NARRATIVE_TEXT_MAX_LENGTH} 字
               </p>
             )}
+            {!isTextEnabled && form.values.text.trim() !== '' && (
+              <p data-testid="ssbj-narrative-text-not-saved" className="m-0 text-xs text-warning">
+                状態が「{SSBJ_FIELD_STATE_LABELS[form.values.state]}」のため、この本文は保存されません。書き足すと「{SSBJ_FIELD_STATE_LABELS.answered}」になります。
+              </p>
+            )}
             {placeholders.length > 0 && (
               <p data-testid="ssbj-template-placeholders" className="m-0 text-xs text-warning">
-                置き換えていない【 】が {placeholders.length} か所あります: {placeholders.join(' ')}
+                書き換えていない【 】が {placeholders.length} か所あります: {placeholders.join(' ')}
               </p>
             )}
           </div>
@@ -353,8 +364,7 @@ export const SsbjNarrativeItemCard = ({
                 <DialogDescription asChild>
                   <div className="flex flex-col gap-2">
                     <p className="m-0">
-                      下書きは、選んだ内容を並べただけの出発点です。開示する文章として、自社の事実（体制・時期・数値など）に合っているかを確かめ、
-                      必要に応じて書き足してから保存してください。
+                      下書きは、選んだ内容を並べただけの出発点です。開示する文章として、自社の事実（体制・時期・数値など）に合っているかを確かめ、必要に応じて書き足してから保存してください。
                     </p>
                     <p className="m-0">確かめたうえでこの文のままでよければ、「このまま保存」を押してください。</p>
                   </div>
@@ -375,11 +385,10 @@ export const SsbjNarrativeItemCard = ({
                 <DialogDescription asChild>
                   <div className="flex flex-col gap-2">
                     <p className="m-0">
-                      「{SSBJ_FIELD_STATE_LABELS[form.values.state]}」で保存すると、本文は保存されず空になります。
-                      書きかけの文章を残す場合は、内部メモに移してから保存してください。
+                      「{SSBJ_FIELD_STATE_LABELS[form.values.state]}」で保存すると、本文は保存されず空になります。書きかけの文章を残す場合は、内部メモに移してから保存してください。
                     </p>
                     <p className="m-0">
-                      「編集に戻る」を押すと、保存せずに編集へ戻ります。状態を「{SSBJ_FIELD_STATE_LABELS.answered}」に戻すと、入力した文章が表示されます。
+                      「編集に戻る」を押すと、保存せずに編集へ戻ります（入力した文章はそのまま残ります）。本文を保存するときは、状態を「{SSBJ_FIELD_STATE_LABELS.answered}」にしてください。
                     </p>
                   </div>
                 </DialogDescription>

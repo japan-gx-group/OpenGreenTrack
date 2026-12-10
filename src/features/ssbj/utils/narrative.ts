@@ -1,4 +1,4 @@
-// 四本柱・企業固有の補足の文章（T05）の純関数: 入力の正規化・検証と、要求項目マスターの項目への当てはめ。
+// ガバナンス・戦略等の文章（企業固有の補足を含む。T05）の純関数: 入力の正規化・検証と、要求項目マスターの項目への当てはめ。
 // 画面・プレビュー・CSV が同じ並び（マスターの順）と同じ「行が無い項目は未入力」の扱いで文章を出すため、ここに一本化する。
 
 import type {
@@ -183,9 +183,22 @@ export const isSsbjNarrativeFormDirty = (
   );
 
 /**
+ * 文章の状態が「済み」か（入力済みか非該当）。「非該当」も、該当しないと決めた（状態が決まった）ので済みとする。
+ * 進み具合（utils/reportProgress.ts）・目次・「保存して次へ」が同じ数え方を使う。
+ */
+export const ssbjNarrativeStateIsDone = (state: SsbjFieldState): boolean =>
+  state === 'answered' || state === 'not_applicable';
+
+/**
+ * 進み具合に数える文章の項目か（要求に答える項目）。企業固有の補足は任意なので数えない。
+ * 進み具合（utils/reportProgress.ts）・目次・「保存して次へ」が同じ対象を使う。
+ */
+export const ssbjNarrativeItemCountsForProgress = (item: SsbjNarrativeItem): boolean => item.kind === 'requirement';
+
+/**
  * 「保存して次へ」で次に開く項目。画面の並び（章の順・マスターの順）で current より後ろにある、
- * 開示する文章がまだ入力済みでない項目のうち最初のもの。無ければ null（最後まで書き終えた）。
- * マスターに無い項目（item が null）は編集できないので飛ばす。
+ * 済みでない（入力済みでも非該当でもない）要求の項目のうち最初のもの。無ければ null（最後まで書き終えた）。
+ * 数え方は進み具合と同じ。任意の企業固有の補足と、マスターに無い項目（item が null。編集できない）は飛ばす。
  */
 export const ssbjNextNarrativeToEdit = (
   entries: readonly SsbjNarrativeEntry[],
@@ -193,7 +206,10 @@ export const ssbjNextNarrativeToEdit = (
 ): SsbjItemId | null => {
   const index = entries.findIndex(entry => entry.itemId === current);
   if (index < 0) return null;
-  const next = entries.slice(index + 1).find(entry => entry.item !== null && entry.text.disclosure.state !== 'answered');
+  const next = entries.slice(index + 1).find(entry =>
+    entry.item !== null
+    && ssbjNarrativeItemCountsForProgress(entry.item)
+    && !ssbjNarrativeStateIsDone(entry.text.disclosure.state));
   return next?.itemId ?? null;
 };
 /** 項目の並びのうち、開示する文章が入力済みの数と全体の数（マスターの項目だけを数える）。目次の進み具合に使う。 */

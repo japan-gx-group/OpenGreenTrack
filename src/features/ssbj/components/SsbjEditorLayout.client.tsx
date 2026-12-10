@@ -71,7 +71,7 @@ export const SsbjEditorLayout = ({
   const preview = useSsbjPreviewSource(report.id, WORKING);
   const ogt = useOgtCandidates(report);
   const { adoption } = useOgtAdoption(report.id);
-  const changedLabels = adoption && ogt.data ? changedOgtValueLabels(adoption, ogt.data.candidates, ogt.data.suppliers) : [];
+  const changedLabels = adoption && ogt.data ? changedOgtValueLabels(adoption, ogt.data.candidates, ogt.data.suppliers, ogt.data.reductionTarget) : [];
   const scrollerRef = useRef<HTMLDivElement>(null);
   const activeItemId = itemFocus?.activeItemId ?? null;
   const hasPreview = preview.source !== null;

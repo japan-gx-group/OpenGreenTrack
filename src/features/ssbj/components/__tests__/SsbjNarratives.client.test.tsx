@@ -152,7 +152,7 @@ describe('SsbjNarratives（穴埋めテンプレート・2 画面エディタ・
     const card = cardOf('経営者の役割');
     click(buttonIn(card, '編集'));
     click(buttonIn(card, '選択肢から下書きを作る'));
-    click(buttonIn(card, '下書きを本文に入れる'));
+    click(buttonIn(card, '下書きを本文に挿入'));
     const textarea = card.querySelector<HTMLTextAreaElement>('textarea[aria-label="開示する文章"]')!;
     expect(textarea.value).toBe('【管理を任せている先】【管理のための統制・手続】');
     expect(card.querySelector('select')?.value).toBe('answered');
@@ -170,7 +170,7 @@ describe('SsbjNarratives（穴埋めテンプレート・2 画面エディタ・
     const saveDraftAsUnconfirmed = async (card: HTMLElement) => {
       click(buttonIn(card, '編集'));
       click(buttonIn(card, '選択肢から下書きを作る'));
-      click(buttonIn(card, '下書きを本文に入れる'));
+      click(buttonIn(card, '下書きを本文に挿入'));
       setTextareaValue(card.querySelector<HTMLTextAreaElement>('textarea[aria-label="開示する文章"]')!, DRAFT);
       await act(async () => { click(buttonIn(card, '保存')); });
       expect(card.querySelector('[role="alert"]')?.textContent).toContain('文章を内部メモに移してから');
@@ -290,7 +290,7 @@ describe('SsbjNarratives（穴埋めテンプレート・2 画面エディタ・
       const values = ['yearly', 'hearing', 'likelihood_and_impact', 'not_used', 'unchanged'];
       choiceSelects(card).forEach((select, index) => setSelectValue(select, values[index]));
       expect(card.querySelector('[data-testid="ssbj-template-draft"]')?.textContent).toBe(riskProcessDraft);
-      click(buttonIn(card, '下書きを本文に入れる'));
+      click(buttonIn(card, '下書きを本文に挿入'));
       expect(bodyOf(card).value).toBe(riskProcessDraft);
       setTextareaValue(bodyOf(card), `${riskProcessDraft}リスク管理委員会が結果を確認している。`);
       await act(async () => { click(buttonIn(card, '保存')); });
@@ -319,7 +319,7 @@ describe('SsbjNarratives（穴埋めテンプレート・2 画面エディタ・
       click(buttonIn(card, '選択肢から下書きを作る'));
       const values = ['yearly', 'hearing', 'likelihood_and_impact', 'not_used', 'unchanged'];
       choiceSelects(card).forEach((select, index) => setSelectValue(select, values[index]));
-      click(buttonIn(card, '下書きを本文に入れる'));
+      click(buttonIn(card, '下書きを本文に挿入'));
       await act(async () => { click(buttonIn(card, '保存')); });
       await settle();
       expect(saveSsbjNarrative).not.toHaveBeenCalled();
@@ -350,7 +350,7 @@ describe('SsbjNarratives（穴埋めテンプレート・2 画面エディタ・
       click(buttonIn(card, '選択肢から下書きを作る'));
       const values = ['yearly', 'hearing', 'likelihood_and_impact', 'not_used', 'unchanged'];
       choiceSelects(card).forEach((select, index) => setSelectValue(select, values[index]));
-      click(buttonIn(card, '下書きを本文に入れる'));
+      click(buttonIn(card, '下書きを本文に挿入'));
       setTextareaValue(bodyOf(card), ` ${riskProcessDraft}\n\n`);
       await act(async () => { click(buttonIn(card, '保存')); });
       await settle();
@@ -378,8 +378,8 @@ describe('SsbjNarratives（穴埋めテンプレート・2 画面エディタ・
       click(buttonIn(card, '編集'));
       click(buttonIn(card, '選択肢から下書きを作る'));
       setSelectValue(choiceSelects(card)[0], 'yearly');
-      expect(choicesOf(card)?.textContent).toContain('まだ選んでいない欄');
-      click(buttonIn(card, '下書きを本文に入れる'));
+      expect(choicesOf(card)?.textContent).toContain('未選択の欄');
+      click(buttonIn(card, '下書きを本文に挿入'));
       expect(bodyOf(card).value).toContain('【識別の方法】');
       await act(async () => { click(buttonIn(card, '保存')); });
       await settle();
@@ -395,7 +395,7 @@ describe('SsbjNarratives（穴埋めテンプレート・2 画面エディタ・
       click(buttonIn(card, '選択肢から下書きを作る'));
       setSelectValue(choiceSelects(card)[0], 'sustainability');
       setSelectValue(choiceSelects(card)[1], 'board');
-      click(buttonIn(card, '下書きを本文の後ろに追加'));
+      click(buttonIn(card, '下書きを本文の末尾に追加'));
       expect(bodyOf(card).value).toBe(
         '当社では、取締役会が気候関連のリスク及び機会を監督している。\n\n' +
         'サステナビリティ関連（気候関連を含む）のリスク及び機会は、取締役会が監督している。',
@@ -465,9 +465,9 @@ describe('SsbjNarratives（穴埋めテンプレート・2 画面エディタ・
       click(buttonIn(card, '編集'));
       click(buttonIn(card, '選択肢から下書きを作る'));
       setSelectValue(choiceSelects(card)[0], 'parent_policy');
-      click(buttonIn(card, '下書きを本文に入れる'));
+      click(buttonIn(card, '下書きを本文に挿入'));
       setSelectValue(choiceSelects(card)[0], 'own_structure');
-      click(buttonIn(card, '下書きを本文の後ろに追加'));
+      click(buttonIn(card, '下書きを本文の末尾に追加'));
       expect(bodyOf(card).value).toBe(
         '当社は、親会社の【方針・規程の名称】に従って、リスク及び機会を管理している。\n\n当社独自の体制・手続として、【体制・手続の内容】を設けている。',
       );
@@ -658,6 +658,41 @@ describe('SsbjNarratives（書き始めれば入力済み・保存して次へ�
     expect(card.querySelector('select')?.value).toBe('unanswered');
   });
 
+  it('本文のある項目を「非該当」にしても前の本文を隠さず、1 文字打っても前の本文が残る', async () => {
+    vi.mocked(saveSsbjNarrative).mockImplementation(async (_report, itemId, text) => ({ itemId, text }));
+    rendered = render(<SsbjNarratives reportId={report.id} />);
+    await settle();
+    const card = cardOf('監督する機関・責任者');
+    const saved = '当社では、取締役会が気候関連のリスク及び機会を監督している。';
+    click(buttonIn(card, '編集'));
+    setSelectValue(card.querySelector('select')!, 'not_applicable');
+    expect(textareaIn(card).value).toBe(saved);
+    expect(card.querySelector('[data-testid="ssbj-narrative-text-not-saved"]')?.textContent)
+      .toContain('状態が「非該当」のため、この本文は保存されません。');
+    // 欄に出ている前の本文の後ろに 1 文字打つ（前の本文は置き換わらない）。
+    setTextareaValue(textareaIn(card), `${saved}あ`);
+    expect(textareaIn(card).value).toBe(`${saved}あ`);
+    expect(card.querySelector('select')?.value).toBe('answered');
+    expect(card.querySelector('[data-testid="ssbj-narrative-text-not-saved"]')).toBeNull();
+    await act(async () => { click(buttonIn(card, '保存')); });
+    await settle();
+    expect(saveSsbjNarrative).toHaveBeenCalledWith(expect.anything(), 'governance.oversight_body',
+      expect.objectContaining({ disclosure: { state: 'answered', value: `${saved}あ` } }), null);
+  });
+
+  it('「非該当」にしても、下書きは前の本文の後ろに足す（前の本文を置き換えない）', async () => {
+    rendered = render(<SsbjNarratives reportId={report.id} />);
+    await settle();
+    const card = cardOf('監督する機関・責任者');
+    const saved = '当社では、取締役会が気候関連のリスク及び機会を監督している。';
+    click(buttonIn(card, '編集'));
+    setSelectValue(card.querySelector('select')!, 'not_applicable');
+    click(buttonIn(card, '選択肢から下書きを作る'));
+    click(buttonIn(card, '下書きを本文の末尾に追加'));
+    expect(textareaIn(card).value.startsWith(`${saved}\n\n`)).toBe(true);
+    expect(card.querySelector('select')?.value).toBe('answered');
+  });
+
   it('未確認の項目でも書き始めると入力済みになり、そのまま保存できる', async () => {
     vi.mocked(saveSsbjNarrative).mockImplementation(async (_report, itemId, text) => ({ itemId, text }));
     rendered = render(<SsbjNarratives reportId={report.id} />);
@@ -706,6 +741,30 @@ describe('SsbjNarratives（書き始めれば入力済み・保存して次へ�
     expect(saveSsbjNarrative).toHaveBeenCalledWith(expect.anything(), 'governance.management_role',
       expect.objectContaining({ disclosure: { state: 'answered', value: '委任している。' } }), null);
     expect(textareaIn(card)).toBeNull();
+  });
+
+  it('日本語の変換中の Ctrl+S・Esc では、保存も編集の終了もしない', async () => {
+    vi.mocked(saveSsbjNarrative).mockImplementation(async (_report, itemId, text) => ({ itemId, text }));
+    rendered = render(<SsbjNarratives reportId={report.id} />);
+    await settle();
+    const card = cardOf('経営者の役割');
+    click(buttonIn(card, '編集'));
+    // 何も変えていなくても、変換の取り消しの Esc では閉じない（変換確定直後の keyCode 229 も同じ）。
+    keyDown(textareaIn(card), { key: 'Escape', isComposing: true });
+    keyDown(textareaIn(card), { key: 'Escape', keyCode: 229 });
+    expect(textareaIn(card)).not.toBeNull();
+
+    setTextareaValue(textareaIn(card), '委任している。');
+    await act(async () => { keyDown(textareaIn(card), { key: 's', ctrlKey: true, isComposing: true }); });
+    await act(async () => { keyDown(textareaIn(card), { key: 's', ctrlKey: true, keyCode: 229 }); });
+    await settle();
+    expect(saveSsbjNarrative).not.toHaveBeenCalled();
+    expect(textareaIn(card)).not.toBeNull();
+
+    // 変換を終えた後の Ctrl+S では保存する。
+    await act(async () => { keyDown(textareaIn(card), { key: 's', ctrlKey: true }); });
+    await settle();
+    expect(saveSsbjNarrative).toHaveBeenCalledTimes(1);
   });
 });
 
