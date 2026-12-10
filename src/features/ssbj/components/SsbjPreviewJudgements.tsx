@@ -1,10 +1,12 @@
 // プレビュー（T12）の「該当性・重要性・記載しない理由」欄（T09。sections.judgements。表示のみ）。
 // 判断を記録した要求だけを表で出し、判断が済んでいない要求は件数で知らせる（47 件すべてを並べると本文が埋もれるため）。
 // 内部の検討理由は showInternalNotes のときだけ「開示しない」と明示して出す（docs/ssbj-spec.md §5）。
+// interaction は 2 画面エディタの右側だけが渡す（行を押すと判断の画面のその要求へ移り、直近の保存版から変わった行は背景で示す）。
 
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import type { SsbjJudgement } from '../types';
 import { formatFieldValue, isAnswered } from '../utils/fieldValue';
+import { SSBJ_PREVIEW_KEYS } from '../utils/previewTarget';
 import {
   SSBJ_APPLICABILITY_LABELS,
   SSBJ_MATERIALITY_LABELS,
@@ -15,13 +17,22 @@ import {
   ssbjJudgementEntries,
 } from '../utils/judgement';
 import { formatRequirementReferences } from '../utils/requirementMaster';
+import {
+  SsbjPreviewChangedMark,
+  isSsbjPreviewChanged,
+  ssbjPreviewTargetClassName,
+  ssbjPreviewTargetProps,
+  type SsbjPreviewInteraction,
+} from './SsbjPreviewTarget.client';
 
 export const SsbjPreviewJudgements = ({
   judgements,
   showInternalNotes,
+  interaction,
 }: {
   judgements: SsbjJudgement[] | undefined;
   showInternalNotes: boolean;
+  interaction?: SsbjPreviewInteraction;
 }) => {
   if (judgements === undefined) {
     return <p className="m-0 text-sm text-text-muted">この版には該当性・重要性の判断が含まれていません。</p>;
@@ -51,12 +62,23 @@ export const SsbjPreviewJudgements = ({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {recorded.map(({ requirement, judgement }) => (
-              <TableRow key={judgement.requirementId}>
+            {recorded.map(({ requirement, judgement }) => {
+              const key = SSBJ_PREVIEW_KEYS.judgement(judgement.requirementId);
+              return (
+              <TableRow
+                key={judgement.requirementId}
+                {...(interaction && ssbjPreviewTargetProps(interaction, key, requirement?.summary ?? '開示要求の一覧に無い要求'))}
+                className={interaction && ssbjPreviewTargetClassName({
+                  changed: isSsbjPreviewChanged(interaction, key),
+                  active: interaction.activeKey === key,
+                  row: true,
+                })}
+              >
                 <TableCell className="min-w-48 whitespace-normal">
                   {/* 要求 ID は画面・印刷に出さず、項番号を添える。 */}
                   {requirement && <span className="block text-xs text-text-muted">{formatRequirementReferences(requirement)}</span>}
                   {requirement?.summary ?? '開示要求の一覧に無い要求'}
+                  <SsbjPreviewChangedMark interaction={interaction} changedKey={key} />
                 </TableCell>
                 <TableCell>{SSBJ_APPLICABILITY_LABELS[judgement.applicability]}</TableCell>
                 <TableCell>{SSBJ_MATERIALITY_LABELS[judgement.materiality]}</TableCell>
@@ -79,7 +101,8 @@ export const SsbjPreviewJudgements = ({
                   </TableCell>
                 )}
               </TableRow>
-            ))}
+              );
+            })}
           </TableBody>
         </Table>
       )}

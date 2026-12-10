@@ -7,6 +7,8 @@
 // 存在しない・他組織のレポートは「見つかりません」を表示し、他組織のレポートの存在を示唆しない。
 // 読込は useSsbjReport / useSsbjRisksOpportunities / useSsbjTimeHorizons、入力は useSsbjRiskOpportunityForm /
 // useSsbjTimeHorizonForm、削除は useSsbjRiskOpportunityDelete が持ち、ここは組み立てるだけ。
+// 右のプレビューでリスク・機会・時間軸の定義を押すと、左のその行・カードへ移り、編集できれば編集を開く。
+// ほかの画面の右のプレビューから移ってきたときは、読み込み後にその項目まで動かす（useSsbjHashTarget）。
 
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
@@ -17,6 +19,7 @@ import { Card } from '@/components/ui/card';
 import { LoadingIndicator } from '@/components/ui/PageLoading';
 import { Toast } from '@/components/ui/Toast.client';
 import { useToast } from '@/hooks/useToast';
+import { useSsbjHashTarget } from '../hooks/useSsbjHashTarget';
 import { useSsbjReport } from '../hooks/useSsbjReport';
 import { useSsbjRiskCandidates } from '../hooks/useSsbjRiskCandidates';
 import { useSsbjRiskOpportunityDelete } from '../hooks/useSsbjRiskOpportunityDelete';
@@ -32,6 +35,8 @@ import {
   ssbjRiskFormValuesFromCandidate,
   type SsbjIndustryCandidate,
 } from '../utils/industryCandidates';
+import { revealSsbjAnchor } from '../utils/editorScroll';
+import { SSBJ_PREVIEW_KEYS, ssbjPreviewAnchorId } from '../utils/previewTarget';
 import { toSsbjRiskOpportunityFormValues } from '../utils/riskOpportunity';
 import { SsbjEditConflictError } from '../utils/writeError';
 import { SsbjRiskCandidates } from './SsbjRiskCandidates.client';
@@ -156,6 +161,24 @@ export const SsbjRisksOpportunities = ({ reportId }: { reportId: string }) => {
   const errorMessage = reportError || list.errorMessage || horizons.errorMessage || candidates.errorMessage;
   const isLoading =
     isReportLoading || (report !== null && (list.isLoading || horizons.isLoading || candidates.isLoading));
+  useSsbjHashTarget(!isLoading && report !== null && !errorMessage);
+
+  // 右のプレビューで押した項目へ移り、編集できれば編集を開く（閲覧だけのロール・承認済みは移るだけ）。
+  const selectFromPreview = (key: string) => {
+    if (!report) return;
+    revealSsbjAnchor(ssbjPreviewAnchorId(key));
+    if (isSsbjReadOnly(report.review, myRole.role)) return;
+    if (key === SSBJ_PREVIEW_KEYS.timeHorizons) {
+      if (!isEditingHorizons) startEditHorizons();
+      return;
+    }
+    const item = list.items.find(candidate => SSBJ_PREVIEW_KEYS.risk(candidate.id) === key);
+    if (item) openEdit(item);
+  };
+  // 左で編集しているもの（右のプレビューでも枠で囲む）。
+  const activeTargetKey = editing && editing !== 'new'
+    ? SSBJ_PREVIEW_KEYS.risk(editing.id)
+    : isEditingHorizons ? SSBJ_PREVIEW_KEYS.timeHorizons : null;
 
   return (
     <div className="page-content gt-scroll relative">
@@ -212,6 +235,9 @@ export const SsbjRisksOpportunities = ({ reportId }: { reportId: string }) => {
           <SsbjEditorLayout
             report={report}
             overrides={{ risks_opportunities: list.items, time_horizons: horizons.definitions }}
+            screen="risks"
+            onSelectTarget={selectFromPreview}
+            activeTargetKey={activeTargetKey}
           >
             <SsbjTimeHorizonCard
               definitions={horizons.definitions}

@@ -1,7 +1,8 @@
 'use client';
 
 // OGT の GHG 候補値を参照し、レポートに採用する画面（T08a の表示に T08b の採用欄を加えたもの）。
-// 採用した値の固定保存は、レポート詳細の「保存版を作成」で行う。
+// 採用した値の固定保存は、レポート詳細の「保存版を作成」で行う。採用・取り消しが終わったら、トーストで知らせる。
+// 2 画面エディタの右のプレビューで OGT の値・削減目標を押して移ってきたときは、読み込み後にその欄（採用欄・削減目標の欄）まで動かす（useSsbjHashTarget）。
 
 import { useState } from 'react';
 import Link from 'next/link';
@@ -12,10 +13,13 @@ import { Card } from '@/components/ui/card';
 import { LoadingIndicator } from '@/components/ui/PageLoading';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Toast } from '@/components/ui/Toast.client';
+import { useToast } from '@/hooks/useToast';
 import { formatDateTime } from '@/lib/datetime';
 import { useOgtAdoption } from '../hooks/useOgtAdoption';
 import { useOgtAdoptionActions } from '../hooks/useOgtAdoptionActions';
 import { useOgtCandidates } from '../hooks/useOgtCandidates';
+import { useSsbjHashTarget } from '../hooks/useSsbjHashTarget';
 import { useSsbjReport } from '../hooks/useSsbjReport';
 import type { OgtCandidateValue } from '../types';
 import { formatDecimalForDisplay } from '../utils/decimal';
@@ -62,6 +66,7 @@ const CandidateRow = ({ candidate, scope2View }: { candidate: OgtCandidateValue;
 };
 
 export const SsbjOgtCandidates = ({ reportId }: { reportId: string }) => {
+  const { toast, showToast } = useToast();
   const { report, isLoading: reportLoading, errorMessage: reportError, isNotFound } = useSsbjReport(reportId);
   // 採用・取り消しは、SSBJ のロールが入力担当か管理者のときだけ出す（API・DB も同じ判定をする）。
   const myRole = useSsbjMyRole();
@@ -75,6 +80,7 @@ export const SsbjOgtCandidates = ({ reportId }: { reportId: string }) => {
   const shownScope2View: Scope2BasisView = basisTotals ? scope2View : 'basis';
   const latestBatch = data?.candidates[0]?.source.latestBatch;
   const updatedAt = data?.candidates[0]?.source.aggregateUpdatedAt;
+  useSsbjHashTarget(!reportLoading && !candidatesLoading && !adoptionLoading && report !== null && !!data);
 
   return (
     <div className="page-content gt-scroll relative">
@@ -84,6 +90,7 @@ export const SsbjOgtCandidates = ({ reportId }: { reportId: string }) => {
             <RefreshCw size={16} /> 最新データに更新
           </Button>
         ) : null} />
+      <Toast toast={toast} />
       <div className="flex flex-col gap-4">
         <Link href={`/ssbj/${encodeURIComponent(reportId)}`}
           className="inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline">
@@ -127,12 +134,18 @@ export const SsbjOgtCandidates = ({ reportId }: { reportId: string }) => {
               errorMessage={adoptionActions.errorMessage}
               onAdopt={async () => {
                 const done = await adoptionActions.adopt(data);
-                if (done) reloadAdoption();
+                if (done) {
+                  reloadAdoption();
+                  showToast('OGT の値を採用しました', 'success');
+                }
                 return done;
               }}
               onClear={async () => {
                 const done = await adoptionActions.clear();
-                if (done) reloadAdoption();
+                if (done) {
+                  reloadAdoption();
+                  showToast('OGT の値の採用を取り消しました', 'success');
+                }
                 return done;
               }}
             />

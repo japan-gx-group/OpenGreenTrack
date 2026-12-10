@@ -7,13 +7,20 @@ import {
   fictionalJudgements,
   fictionalReportBasicInfo,
   fictionalRisksOpportunities,
+  fictionalSnapshot,
 } from '../../__fixtures__/fictionalReport';
 
 // SSBJ 該当性・重要性の判断画面: マスターの全要求の表示（判断の無い要求は未確認）、件数と絞り込み、
 // 編集ダイアログからの保存（検証・一覧への反映）、Not Found を検証する。Supabase を呼ぶ I/O だけをモックする。
 
+// 右のプレビューから別の画面へ移る（router.push）ため、App Router の外で描くテストでは移動だけを差し替える。
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('../../services/reportService', async importOriginal => ({
   ...(await importOriginal<typeof import('../../services/reportService')>()), getSsbjReport: vi.fn(),
+}));
+// 右のプレビューの土台（作業中の内容）。読めないときはプレビューにエラーを出すだけなので、使うテストでだけ値を返す。
+vi.mock('../../services/previewService', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../services/previewService')>()), getSsbjWorkingPreview: vi.fn(),
 }));
 vi.mock('../../services/judgementService', () => ({
   listSsbjJudgements: vi.fn(), saveSsbjJudgement: vi.fn(), saveSsbjJudgementQuickChange: vi.fn(),
@@ -30,6 +37,7 @@ vi.mock('../../services/memberRoleService', async importOriginal => ({
 }));
 import { listSsbjJudgements, saveSsbjJudgement, saveSsbjJudgementQuickChange } from '../../services/judgementService';
 import { getMySsbjRole } from '../../services/memberRoleService';
+import { getSsbjWorkingPreview } from '../../services/previewService';
 import { getSsbjReport } from '../../services/reportService';
 import { listSsbjRisksOpportunities } from '../../services/riskOpportunityService';
 import { SSBJ_REQUIREMENTS, findSsbjRequirement, formatRequirementReferences } from '../../utils/requirementMaster';
@@ -92,6 +100,7 @@ const selectLabeled = (label: string): HTMLSelectElement => {
 };
 
 beforeEach(() => {
+  vi.mocked(getSsbjWorkingPreview).mockRejectedValue(new Error('プレビューの取得に失敗しました'));
   vi.mocked(getSsbjReport).mockResolvedValue(report);
   vi.mocked(listSsbjJudgements).mockResolvedValue(JUDGEMENTS);
   vi.mocked(listSsbjRisksOpportunities).mockResolvedValue(RISKS);
@@ -556,7 +565,8 @@ describe('SsbjJudgements（まとめて付ける・選択欄の幅）', () => {
     vi.mocked(getSsbjReport).mockResolvedValue({ ...report, review: { ...FICTIONAL_DRAFT_REVIEW, status: 'approved' } });
     rendered = render(<SsbjJudgements reportId={report.id} />);
     await settle();
-    expect(document.querySelector('[role="checkbox"]')).toBeNull();
+    // 右側（プレビューと OGT の値）の「内部メモも表示する」は数えない。
+    expect(Array.from(document.querySelectorAll('[role="checkbox"]')).filter(element => !element.closest('aside'))).toEqual([]);
     expect(document.querySelector('[data-testid="ssbj-judgement-toolbar"]')?.textContent).not.toContain('まとめて付けられます');
   });
 });
@@ -573,5 +583,75 @@ describe('SsbjJudgements（タブの説明と試行版の注記）', () => {
     expect(document.body.textContent).not.toContain('要求項目マスター');
     // 中身の注意書き（ソフトが自動で決めないこと）は残す。
     expect(document.body.textContent).toContain('判断はソフトが自動で決めることはなく');
+  });
+});
+
+describe('SsbjJudgements（右のプレビュー・保存の知らせ）', () => {
+  // jsdom には scrollIntoView が無いので、使うテストでだけ置き、終わったら外す。
+  afterEach(() => { delete (Element.prototype as Partial<Element>).scrollIntoView; });
+  const previewRow = (requirementId: string) =>
+    document.querySelector<HTMLElement>(`aside [data-ssbj-preview-target="judgement:${requirementId}"]`);
+
+  it('右側（プレビューと OGT の値）を最初から開いている', async () => {
+    rendered = render(<SsbjJudgements reportId={report.id} />);
+    await settle();
+    expect(document.querySelector('aside[aria-label="プレビューと OGT の値"]')).not.toBeNull();
+  });
+
+  it('右のプレビューで判断の行を押すと、左のその要求の行へ移って「詳細」を開く（絞り込みで隠れていれば外す）', async () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    vi.mocked(getSsbjWorkingPreview).mockResolvedValue({ kind: 'working', draftRevision: 1, snapshot: { ...fictionalSnapshot, sections: { ...fictionalSnapshot.sections, judgements: JUDGEMENTS } } });
+    rendered = render(<SsbjJudgements reportId={report.id} />);
+    await settle();
+    setSelectValue(document.getElementById('ssbj-judgements-filter') as HTMLSelectElement, 'undecided');
+    expect(rows().some(row => row.dataset.requirementId === 'REQ-CLM-020')).toBe(false);
+    click(previewRow('REQ-CLM-020')!);
+    await flush();
+    expect((document.getElementById('ssbj-judgements-filter') as HTMLSelectElement).value).toBe('all');
+    expect(scrollIntoView).toHaveBeenCalled();
+    expect(scrollIntoView.mock.contexts[0]).toBe(rowOf('REQ-CLM-020'));
+    expect(dialog().textContent).toContain(`判断の編集（${refOf('REQ-CLM-020')}）`);
+    // 開いている要求は、右のプレビューでも枠で囲む。
+    expect(previewRow('REQ-CLM-020')?.getAttribute('data-active')).toBe('true');
+  });
+
+  it('承認済みのレポートでは、右のプレビューで押しても移るだけで「詳細」は開かない', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    vi.mocked(getSsbjReport).mockResolvedValue({ ...report, review: { ...FICTIONAL_DRAFT_REVIEW, status: 'approved' } });
+    vi.mocked(getSsbjWorkingPreview).mockResolvedValue({ kind: 'working', draftRevision: 1, snapshot: fictionalSnapshot });
+    rendered = render(<SsbjJudgements reportId={report.id} />);
+    await settle();
+    click(previewRow('REQ-CLM-020')!);
+    await flush();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  });
+
+  it('保存したらトーストで知らせる（詳細・一覧の選択・まとめて付ける）', async () => {
+    rendered = render(<SsbjJudgements reportId={report.id} />);
+    await settle();
+    setSelectValue(rowOf('REQ-GEN-002').querySelector<HTMLSelectElement>(`select[aria-label="${refOf('REQ-GEN-002')} の該当性"]`)!, 'applicable');
+    await settle();
+    expect(document.body.textContent).toContain('判断を保存しました');
+
+    click(buttonIn(rowOf('REQ-CLM-026'), '詳細'));
+    await flush();
+    setSelectValue(selectLabeled('該当性'), 'not_applicable');
+    await act(async () => { click(buttonIn(dialog(), '変更を保存')); });
+    await settle();
+    expect(saveSsbjJudgement).toHaveBeenCalled();
+    expect(document.body.textContent).toContain('判断を保存しました');
+
+    const checkbox = (requirementId: string) =>
+      rowOf(requirementId).querySelector<HTMLElement>(`[role="checkbox"][aria-label="${refOf(requirementId)} を選ぶ"]`)!;
+    click(checkbox('REQ-CLM-002'));
+    click(checkbox('REQ-CLM-003'));
+    const bar = document.querySelector<HTMLElement>('[data-testid="ssbj-judgement-bulk-bar"]')!;
+    const applicability = Array.from(bar.querySelectorAll('label')).find(element => element.textContent === '該当性')!;
+    setSelectValue(bar.querySelector<HTMLSelectElement>(`#${CSS.escape(applicability.htmlFor)}`)!, 'applicable');
+    await act(async () => { click(buttonIn(bar, 'まとめて付ける')); });
+    await settle();
+    expect(document.body.textContent).toContain('2 件に判断を付けました');
   });
 });

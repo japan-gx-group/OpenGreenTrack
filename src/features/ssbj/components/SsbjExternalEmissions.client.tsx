@@ -4,6 +4,9 @@
 // OGT で算定できない排出量（CO2 以外のガス、対応していない排出源、子会社から届いた値など）を、
 // 出典（算定した者・方法・根拠文書）と確認者を付けて登録する。Scope 1・Scope 3 で OGT の採用値と同じ区分の CO2 は
 // 登録できない（DB が拒否する。二重計上の防止）。編集できるのは SSBJ の入力担当か管理者だけ。
+// 登録・保存・削除が終わったら、トーストで知らせる。
+// 右のプレビューで外部算定値の行を押すと、左のその行へ移り、編集できれば編集のダイアログを開く。
+// ほかの画面の右のプレビューから移ってきたときは、読み込み後にその行まで動かす（useSsbjHashTarget）。
 
 import { useState } from 'react';
 import Link from 'next/link';
@@ -15,10 +18,13 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
 import { LoadingIndicator } from '@/components/ui/PageLoading';
+import { Toast } from '@/components/ui/Toast.client';
+import { useToast } from '@/hooks/useToast';
 import { formatDateTime } from '@/lib/datetime';
 import { useSsbjEvidence } from '../hooks/useSsbjEvidence';
 import { useSsbjExternalEmissionForm } from '../hooks/useSsbjExternalEmissionForm';
 import { useSsbjExternalEmissions } from '../hooks/useSsbjExternalEmissions';
+import { useSsbjHashTarget } from '../hooks/useSsbjHashTarget';
 import { useSsbjMembers } from '../hooks/useSsbjMembers';
 import { useSsbjMyRole } from '../hooks/useSsbjMyRole';
 import { useSsbjReport } from '../hooks/useSsbjReport';
@@ -26,7 +32,9 @@ import { deleteSsbjExternalEmission } from '../services/externalEmissionService'
 import { memberName } from '../services/memberService';
 import type { SsbjExternalEmission, SsbjExternalEmissionSnapshot } from '../types';
 import { formatDecimalForDisplay } from '../utils/decimal';
+import { revealSsbjAnchor } from '../utils/editorScroll';
 import { externalEmissionGasesLabel, externalEmissionLabel } from '../utils/externalEmission';
+import { SSBJ_PREVIEW_KEYS, ssbjPreviewAnchorId } from '../utils/previewTarget';
 import { isSsbjReadOnly } from '../utils/reportStatus';
 import { SsbjEditorLayout } from './SsbjEditorLayout.client';
 import { SsbjExternalEmissionDialog } from './SsbjExternalEmissionDialog.client';
@@ -42,12 +50,13 @@ const Detail = ({ label, value }: { label: string; value: string }) => (
 );
 
 export const SsbjExternalEmissions = ({ reportId }: { reportId: string }) => {
+  const { toast, showToast } = useToast();
   const { report, isLoading: isReportLoading, errorMessage: reportError, isNotFound } = useSsbjReport(reportId);
   // 承認済みか、SSBJ のロールが入力担当でも管理者でもなければ、編集の操作を出さない（DB も止める）。
   const myRole = useSsbjMyRole();
   const list = useSsbjExternalEmissions(reportId, report !== null);
   const evidence = useSsbjEvidence(reportId, report !== null);
-  const { members } = useSsbjMembers();
+  const { members, isLoading: isMembersLoading } = useSsbjMembers();
   const form = useSsbjExternalEmissionForm(report);
   const [deleting, setDeleting] = useState<SsbjExternalEmission | null>(null);
   const [deleteError, setDeleteError] = useState('');
@@ -68,13 +77,19 @@ export const SsbjExternalEmissions = ({ reportId }: { reportId: string }) => {
     }
   };
   // 右側のプレビューに、入力中の一覧を重ねて出す（資料名・確認者の名前は今の値で補う）。
+  // 利用者の一覧を読み終えるまでは重ねない（確認者が「不明な利用者」になり、保存版から変わったように見えるため）。
   const previewItems: SsbjExternalEmissionSnapshot[] = list.items.map(item => ({
     ...item, evidenceTitle: evidenceTitle(item.evidenceId), confirmedByName: memberName(members, item.confirmedByUserId),
   }));
+  const previewOverrides = isMembersLoading ? {} : { external_emissions: previewItems };
 
   const save = async () => {
+    const isNew = form.editing === 'new';
     const saved = await form.save();
-    if (saved) list.upsert(saved);
+    if (saved) {
+      list.upsert(saved);
+      showToast(isNew ? '外部算定値を登録しました' : '外部算定値を保存しました', 'success');
+    }
   };
 
   const remove = async () => {
@@ -85,6 +100,7 @@ export const SsbjExternalEmissions = ({ reportId }: { reportId: string }) => {
       await deleteSsbjExternalEmission(deleting.id);
       list.remove(deleting.id);
       setDeleting(null);
+      showToast('外部算定値を削除しました', 'success');
     } catch (error) {
       setDeleteError(error instanceof Error ? error.message : '外部算定値の削除に失敗しました');
     } finally {
@@ -93,6 +109,15 @@ export const SsbjExternalEmissions = ({ reportId }: { reportId: string }) => {
   };
 
   const errorMessage = reportError || list.errorMessage || evidence.errorMessage;
+  const isLoading = isReportLoading || (report !== null && (list.isLoading || evidence.isLoading));
+  useSsbjHashTarget(!isLoading && report !== null && !list.errorMessage);
+
+  // 右のプレビューで押した行へ移り、編集できれば編集のダイアログを開く（閲覧だけのロール・承認済みは移るだけ）。
+  const selectFromPreview = (key: string) => {
+    revealSsbjAnchor(ssbjPreviewAnchorId(key));
+    const item = list.items.find(candidate => SSBJ_PREVIEW_KEYS.external(candidate.id) === key);
+    if (item && !readOnly) openEdit(item);
+  };
 
   return (
     <div className="page-content gt-scroll relative">
@@ -104,6 +129,7 @@ export const SsbjExternalEmissions = ({ reportId }: { reportId: string }) => {
           ? <Button type="button" onClick={() => form.open('new')}><Plus size={16} />外部算定値を追加</Button>
           : null}
       />
+      <Toast toast={toast} />
       <div className="flex flex-col gap-4">
         <Link href={`/ssbj/${encodeURIComponent(reportId)}`} className="inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline">
           <ArrowLeft size={16} /> レポート詳細へ戻る
@@ -112,7 +138,7 @@ export const SsbjExternalEmissions = ({ reportId }: { reportId: string }) => {
         {report && <SsbjLockedNotice report={report} />}
         {report && <SsbjRoleNotice role={myRole.role} isLoading={myRole.isLoading} />}
         {errorMessage && <p role="alert" className="rounded-md bg-danger-light px-4 py-3 text-sm text-danger">{errorMessage}</p>}
-        {isReportLoading || (report && (list.isLoading || evidence.isLoading)) ? (
+        {isLoading ? (
           <Card><LoadingIndicator label="外部算定値を読み込んでいます..." /></Card>
         ) : isNotFound ? (
           <Card className="flex flex-col items-center justify-center py-16 text-center">
@@ -120,7 +146,13 @@ export const SsbjExternalEmissions = ({ reportId }: { reportId: string }) => {
             <p className="text-lg font-bold text-text-muted">SSBJレポートが見つかりません</p>
           </Card>
         ) : report && !list.errorMessage ? (
-          <SsbjEditorLayout report={report} overrides={{ external_emissions: previewItems }}>
+          <SsbjEditorLayout
+            report={report}
+            overrides={previewOverrides}
+            screen="external"
+            onSelectTarget={selectFromPreview}
+            activeTargetKey={form.editing && form.editing !== 'new' ? SSBJ_PREVIEW_KEYS.external(form.editing.id) : null}
+          >
             <Card id="ssbj-external-list">
               <p className="m-0 mb-3 text-sm text-text-muted">
                 OGT の採用値で同じ区分（Scope 2 は同じ基準）の値が算定済みの CO2 と、同じ区分・基準で同じガスの外部算定値は、二重に計上しないよう登録できません。Scope 2 は基準（ロケーション基準・マーケット基準）ごとの値で、OGT の基準の区別のない値とは足し合わせません。
@@ -136,7 +168,12 @@ export const SsbjExternalEmissions = ({ reportId }: { reportId: string }) => {
               {list.items.length === 0 ? <p className="text-sm text-text-muted">外部算定値はまだ登録されていません。</p> : (
                 <ul className="flex flex-col gap-3">
                   {list.items.map(item => (
-                    <li key={item.id} data-testid="ssbj-external-emission" className="rounded-lg border border-border p-4">
+                    <li
+                      key={item.id}
+                      id={ssbjPreviewAnchorId(SSBJ_PREVIEW_KEYS.external(item.id))}
+                      data-testid="ssbj-external-emission"
+                      className="rounded-lg border border-border p-4"
+                    >
                       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
                         <div>
                           <p className="m-0 text-xs text-text-muted">外部算定値 · {externalEmissionGasesLabel(item.gases)}</p>

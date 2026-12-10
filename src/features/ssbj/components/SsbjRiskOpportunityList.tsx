@@ -1,5 +1,6 @@
 // リスク・機会の一覧（表示のみ）。説明・時間軸の未入力 / 未確認 / 非該当は状態のラベルで出し、
 // 空欄や「なし」にしない。内部メモは開示する説明と別の行に「開示しない」と明示して出す（docs/ssbj-spec.md §5）。
+// 行には、右のプレビューから移ってくるためのアンカー（utils/previewTarget.ts）を付ける。
 
 import { Pencil, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -11,6 +12,7 @@ import {
   type SsbjRiskOpportunityWorkingRecord,
 } from '../types';
 import { formatFieldValue, isAnswered } from '../utils/fieldValue';
+import { SSBJ_PREVIEW_KEYS, ssbjPreviewAnchorId } from '../utils/previewTarget';
 import { formatLinkTargetWithLabel } from '../utils/riskOpportunity';
 
 const Row = ({ label, value, muted }: { label: string; value: string; muted: boolean }) => (
@@ -36,7 +38,12 @@ export const SsbjRiskOpportunityList = ({ items, onEdit, onDelete, readOnly = fa
   return (
     <ul className="m-0 flex list-none flex-col gap-3 p-0">
       {items.map(item => (
-        <li key={item.id} className="rounded-lg border border-border p-4" data-testid="ssbj-risk-opportunity">
+        <li
+          key={item.id}
+          id={ssbjPreviewAnchorId(SSBJ_PREVIEW_KEYS.risk(item.id))}
+          className="rounded-lg border border-border p-4"
+          data-testid="ssbj-risk-opportunity"
+        >
           <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
               <Badge variant={item.kind === 'risk' ? 'warning' : 'success'}>
