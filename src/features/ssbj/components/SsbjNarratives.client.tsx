@@ -1,6 +1,6 @@
 'use client';
 
-// 四本柱と企業固有の補足の文章の画面（T05。/ssbj/[reportId]/narratives）。
+// ガバナンス・戦略等の文章（企業固有の補足を含む）の画面（T05。/ssbj/[reportId]/narratives）。
 // 要求項目マスターの文章の項目を章ごとに並べ、項目ごとに開示する文章と内部メモを編集する。
 // 同じ章で文章以外の画面で答える要求（リスク・機会、GHG、基本情報など）は、どこで答えるかを案内する。
 // 変更は作業中の内容で、保存版にはレポート詳細の「保存版を作成」で残す（docs/ssbj-spec.md §8）。
@@ -104,7 +104,7 @@ export const SsbjNarratives = ({ reportId }: { reportId: string }) => {
   return (
     <div className="page-content gt-scroll relative">
       <PageHeading
-        title="四本柱の文章"
+        title="ガバナンス・戦略等の文章"
         titleAside={dirtyItemIds.length > 0 ? (
           <Badge variant="warning" data-testid="ssbj-narratives-unsaved-count">未保存 {dirtyItemIds.length}</Badge>
         ) : null}
@@ -134,7 +134,7 @@ export const SsbjNarratives = ({ reportId }: { reportId: string }) => {
           </div>
         )}
         {reportLoading || narrativesLoading ? (
-          <Card><LoadingIndicator label="四本柱の文章を読み込んでいます..." /></Card>
+          <Card><LoadingIndicator label="ガバナンス・戦略等の文章を読み込んでいます..." /></Card>
         ) : isNotFound ? (
           <Card className="flex flex-col items-center justify-center py-16 text-center">
             <FileCheck2 aria-hidden="true" size={48} className="mb-3 text-text-muted opacity-50" />
