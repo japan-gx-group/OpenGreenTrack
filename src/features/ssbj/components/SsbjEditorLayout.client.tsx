@@ -9,6 +9,11 @@
 //
 // itemFocus を渡す画面（文章の画面）では、左で扱っている項目が右のプレビューで見えていなければ、右の枠をそこまで
 // スクロールする（右の枠だけを動かし、左の入力の位置は変えない。右が枠で区切られない狭い画面では動かさない）。
+//
+// 右側は、xl の幅で画面をスクロールしても付いてくる。固定した上のバーとタブ（--ssbj-sticky-top。hooks/useSsbjStickyTop.ts）の
+// すぐ下に付き、高さは画面の残り（下に 1rem 空ける）に収めて、中だけをスクロールする。どの入力画面でも付いてくるよう、
+// .page-content の overflow はレイアウト（app/(app)/ssbj/[reportId]/layout.tsx）が戻す。
+// 「読み直す」の間は、前のプレビューを出したままにする（中身を消すと高さが無くなり、右の枠のスクロールの位置が先頭に戻るため）。
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { PanelRightClose, PanelRightOpen, RefreshCw } from 'lucide-react';
@@ -98,8 +103,12 @@ export const SsbjEditorLayout = ({
       <div className={isPanelOpen ? 'grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]' : 'flex flex-col gap-4'}>
         <div className="flex min-w-0 flex-col gap-4">{children}</div>
         {isPanelOpen && (
-          <aside aria-label="プレビューと OGT の値" className="min-w-0 xl:sticky xl:top-0 xl:self-start">
-            <Card ref={scrollerRef} className="xl:max-h-[calc(100vh-8rem)] xl:overflow-y-auto">
+          <aside
+            aria-label="プレビューと OGT の値"
+            data-testid="ssbj-editor-side"
+            className="min-w-0 xl:sticky xl:top-(--ssbj-sticky-top,0px) xl:self-start"
+          >
+            <Card ref={scrollerRef} className="xl:max-h-[calc(100vh-var(--ssbj-sticky-top,0px)-1rem)] xl:overflow-y-auto">
               <Tabs defaultValue="preview">
                 <TabsList>
                   <TabsTrigger value="preview">プレビュー</TabsTrigger>
@@ -115,9 +124,14 @@ export const SsbjEditorLayout = ({
                       />
                       <Label htmlFor={`ssbj-editor-internal-${report.id}`}>内部メモも表示する</Label>
                     </div>
-                    <Button type="button" variant="outline" size="sm" disabled={preview.isLoading} onClick={preview.reload}>
-                      <RefreshCw size={14} /> 読み直す
-                    </Button>
+                    <div className="flex items-center gap-2">
+                      {preview.isRefreshing && (
+                        <span role="status" data-testid="ssbj-editor-refreshing" className="text-xs text-text-muted">読み直しています</span>
+                      )}
+                      <Button type="button" variant="outline" size="sm" disabled={preview.isLoading} onClick={preview.reload}>
+                        <RefreshCw size={14} /> 読み直す
+                      </Button>
+                    </div>
                   </div>
                   {hasUnsavedDrafts && (
                     <p data-testid="ssbj-editor-unsaved" className="m-0 rounded-md bg-warning-soft px-3 py-2 text-xs text-warning">

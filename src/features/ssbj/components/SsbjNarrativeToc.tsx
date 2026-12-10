@@ -1,6 +1,7 @@
-// ガバナンス・戦略等の文章の画面の目次。画面をスクロールしても上に付いてきて（スマホの幅では付いてこない。
-// 左上のメニューのボタンと重なり、画面の高さを取りすぎるため）、章ごとの済みの数と、
+// ガバナンス・戦略等の文章の画面の目次。章ごとの済みの数と、
 // 項目ごとの開示する文章の状態（入力済み・未確認・非該当・未入力）を印で出す。印を押すとその項目へ移る。
+// スクロールしても付いてこない（一覧の上に置くだけ）。上のバーとタブを固定したので、目次まで固定すると画面の高さを取りすぎ、
+// 「保存して次へ」などで移った項目の上を隠すため。
 // 済みの数え方は画面のタブと同じ（入力済みか非該当を済みとし、任意の企業固有の補足は数えない。utils/narrative.ts）。
 // 「済みでない項目だけ表示」で、残っている項目だけに絞れる（絞り込みは画面の表示だけで、保存はしない）。
 // 絞り込みで一覧から外れた項目の印を押したときは、絞り込みを外してからその項目へ移る（onReveal）。
@@ -40,7 +41,7 @@ export const SsbjNarrativeToc = ({
     <nav
       aria-label="目次"
       data-testid="ssbj-narrative-toc"
-      className="z-10 flex flex-col md:sticky md:top-0 gap-2 rounded-lg border border-border bg-bg-card px-4 py-3 shadow-sm"
+      className="flex flex-col gap-2 rounded-lg border border-border bg-bg-card px-4 py-3 shadow-sm"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="m-0 text-sm font-semibold">

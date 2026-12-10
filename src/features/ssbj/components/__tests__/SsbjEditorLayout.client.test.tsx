@@ -89,6 +89,34 @@ describe('SsbjEditorLayout', () => {
     expect(scope1.textContent).toContain('812.345 t-CO2e');
   });
 
+  it('「読み直す」の間は前のプレビューを出したまま、ボタンを止めて「読み直しています」と出す', async () => {
+    const { container } = await renderLayout();
+    const reloadButton = () => Array.from(container.querySelectorAll('button')).find(button => button.textContent?.includes('読み直す'))!;
+    let finish: (source: Awaited<ReturnType<typeof getSsbjWorkingPreview>>) => void = () => {};
+    vi.mocked(getSsbjWorkingPreview).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    click(reloadButton());
+    // 中身を消さない（消すと高さが無くなり、右の枠のスクロールの位置が先頭に戻る）。
+    expect(container.querySelector('[data-testid="ssbj-editor-preview"]')?.textContent).toContain('入力中でまだ保存していない文章。');
+    expect(container.querySelector('[data-testid="ssbj-editor-refreshing"]')?.textContent).toBe('読み直しています');
+    expect(reloadButton().disabled).toBe(true);
+
+    await act(async () => {
+      finish({ kind: 'working', draftRevision: 6, snapshot: fictionalSnapshot });
+    });
+    await settle();
+    expect(container.querySelector('[data-testid="ssbj-editor-refreshing"]')).toBeNull();
+    expect(reloadButton().disabled).toBe(false);
+    expect(container.querySelector('[data-testid="ssbj-editor-preview"]')?.textContent).toContain('入力中でまだ保存していない文章。');
+  });
+
+  it('右側は、xl の幅で固定した上のバーとタブのすぐ下に付いてくる', async () => {
+    const { container } = await renderLayout();
+    const side = container.querySelector('[data-testid="ssbj-editor-side"]')!;
+    expect(side.classList.contains('xl:sticky')).toBe(true);
+    expect(side.classList.contains('xl:top-(--ssbj-sticky-top,0px)')).toBe(true);
+    expect(side.firstElementChild?.classList.contains('xl:max-h-[calc(100vh-var(--ssbj-sticky-top,0px)-1rem)]')).toBe(true);
+  });
+
   it('右側を閉じて、入力に広く使える', async () => {
     const { container } = await renderLayout();
     const toggle = Array.from(container.querySelectorAll('button')).find(button => button.textContent?.includes('閉じる'))!;

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { click, focusElement, render, type RenderResult } from '@/lib/testing/render';
 import { SSBJ_REPORT_CONTENTS } from '@/features/ssbj/utils/reportContents';
 import { AppTopBar } from '../AppTopBar.client';
@@ -96,6 +96,37 @@ it.each([
   expect(label.textContent).toBe(`テスト組織${title}`);
   expect(label.querySelector('a, button, nav, ol, [aria-current]')).toBeNull();
   expect(label.querySelector('svg')).not.toBeNull();
+});
+
+describe('SSBJ の画面での固定', () => {
+  const header = () => rendered.container.querySelector('header')!;
+
+  it.each(['/ssbj', `${reportPath}/narratives`, '/ssbj/roles'])('%s では md 以上で上に固定し、背景を塗る（下の線は今のまま）', path => {
+    mount(path);
+    expect(header().classList).toContain('md:sticky');
+    expect(header().classList).toContain('md:top-0');
+    expect(header().classList).toContain('bg-bg-main');
+    expect(header().classList).toContain('header');
+    // 固定した高さを、タブと中の sticky に渡す（jsdom では固定されないので 0px）。
+    expect(document.documentElement.style.getPropertyValue('--ssbj-sticky-top')).toBe('0px');
+  });
+
+  it('印刷ビューと SSBJ 以外の画面では固定せず、高さも渡さない', () => {
+    for (const path of [`${reportPath}/preview/print`, '/dashboard']) {
+      mount(path);
+      expect(Array.from(header().classList).some(name => name.includes('sticky')), path).toBe(false);
+      expect(document.documentElement.style.getPropertyValue('--ssbj-sticky-top'), path).toBe('');
+      rendered.unmount();
+    }
+  });
+
+  it('SSBJ の画面から離れたら、渡した高さを消す', () => {
+    mount(`${reportPath}/risks`);
+    expect(document.documentElement.style.getPropertyValue('--ssbj-sticky-top')).toBe('0px');
+    pathname = '/dashboard';
+    rendered.rerender(<AppTopBar />);
+    expect(document.documentElement.style.getPropertyValue('--ssbj-sticky-top')).toBe('');
+  });
 });
 
 it('未知のSSBJ子画面は従来の画面名に戻し、存在しないリンクを出さない', () => {

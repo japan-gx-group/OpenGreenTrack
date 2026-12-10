@@ -17,6 +17,9 @@
 // 「保存して次へ」で保存したら、親（onSaveAndNext）が次の項目の編集を開く。親は ref の openForEdit で、
 // その項目へ移って編集を始めさせる。編集中は Ctrl+S（Mac は ⌘S）で保存し、何も変えていなければ Esc で編集をやめる。
 // 日本語入力の変換中のキー（変換の取り消しの Esc など）は変換の操作なので、保存・編集の終了には使わない。
+// 編集中のカードは画面で 1 つにする（親の hooks/useSsbjNarrativeEditing.ts）。onRequestEdit を渡されたら、「編集」は親に頼み、
+// 親が、ほかに編集中のカードがあれば閉じて（変更があれば確認して）から、ref の openForEdit で開く。親は ref の closeEdit でこのカードを閉じる。
+// 編集を始めた・やめたことは onEditingChange で親に知らせる。移った先のカードは、固定した上のバーとタブのすぐ下に来る（scroll-margin-top）。
 
 import { useEffect, useId, useImperativeHandle, useRef, useState, type KeyboardEvent, type Ref } from 'react';
 import { ListChecks, Pencil } from 'lucide-react';
@@ -45,6 +48,7 @@ import {
 } from '../utils/narrativeTemplateChoice';
 import { ssbjScrollBehavior } from '../utils/editorScroll';
 import { formatParagraphReference, ssbjRequirementsOfItem } from '../utils/requirementMaster';
+import { SSBJ_STICKY_SCROLL_MARGIN } from '../utils/stickyTop';
 import { SsbjCopyableId } from './SsbjCopyableId.client';
 import { SsbjNarrativeTemplateChoices } from './SsbjNarrativeTemplateChoices.client';
 
@@ -67,13 +71,25 @@ interface SsbjNarrativeItemCardProps {
   editRequest?: { itemId: SsbjItemId; seq: number } | null;
   /** 「保存して次へ」で保存できたときに呼ぶ。無いときはボタンを出さない。 */
   onSaveAndNext?: (itemId: SsbjItemId) => void;
-  /** 親が「保存して次へ」の次の項目の編集を開くための操作。 */
+  /**
+   * 「編集」を押した。親が、ほかに編集中のカードがあれば閉じて（変更があれば確認して）から、ref の openForEdit で開く。
+   * 無いときは、このカードだけでその場で編集を始める。
+   */
+  onRequestEdit?: (itemId: SsbjItemId) => void;
+  /** 編集を始めた・やめた（カードが外れたときも、やめたとして知らせる）。編集中のカードを 1 つにするため。 */
+  onEditingChange?: (itemId: SsbjItemId, editing: boolean) => void;
+  /** 親が「保存して次へ」の次の項目の編集を開く・ほかのカードを開く前にこのカードを閉じるための操作。 */
   ref?: Ref<SsbjNarrativeItemCardHandle>;
 }
 
 export interface SsbjNarrativeItemCardHandle {
-  /** この項目へ移って編集を始め、本文の欄に入る。編集できない項目・編集中の項目では何もしない。 */
-  openForEdit: () => void;
+  /**
+   * この項目へ移って編集を始め、本文の欄に入る。編集できない項目・編集中の項目では何もしない。
+   * inPlace のときは、移らず・欄にも入らず、その場で編集を始める（「編集」を押したとき。押した位置のまま開く）。
+   */
+  openForEdit: (options?: { inPlace?: boolean }) => void;
+  /** 編集をやめる（保存していない入力は捨てる）。編集中でなければ何もしない。 */
+  closeEdit: () => void;
 }
 
 const isSaveShortcut = (event: KeyboardEvent) =>
@@ -89,6 +105,8 @@ export const SsbjNarrativeItemCard = ({
   onActivate,
   editRequest = null,
   onSaveAndNext,
+  onRequestEdit,
+  onEditingChange,
   ref,
 }: SsbjNarrativeItemCardProps) => {
   const id = useId();
@@ -112,7 +130,7 @@ export const SsbjNarrativeItemCard = ({
   const nextAfterSaveRef = useRef(false);
   // 編集を始めたときの内容（Esc で編集をやめてよいか＝何も変えていないかを見るため）。
   const [startValues, setStartValues] = useState<SsbjNarrativeFormValues | null>(null);
-  // 親に頼まれて編集を始めたとき、本文の欄に入る。
+  // 親に頼まれて編集を始めたとき、この項目へ移って本文の欄に入る。
   const focusOnOpenRef = useRef(false);
   const finishIfSaved = (saved: boolean) => {
     if (!saved) return;
@@ -127,6 +145,15 @@ export const SsbjNarrativeItemCard = ({
   useEffect(() => {
     onDraftChange?.(itemId, isEditing ? normalizeSsbjNarrativeInput(form.values) : null);
   }, [isEditing, form.values, itemId, onDraftChange]);
+  // 編集中のままカードが外れた（絞り込みで一覧から外れたなど）ときも、親から取り消す（プレビューに「編集中」を残さない）。
+  useEffect(() => () => onDraftChange?.(itemId, null), [itemId, onDraftChange]);
+
+  // 編集を始めた・やめたことを親に知らせる。カードが外れたときは、後片付けでやめたと知らせる。
+  useEffect(() => {
+    if (!isEditing) return;
+    onEditingChange?.(itemId, true);
+    return () => onEditingChange?.(itemId, false);
+  }, [isEditing, itemId, onEditingChange]);
 
   const isDirty = isEditing && isSsbjNarrativeFormDirty(itemId, entry.text, entry.templateInput, form.values);
   // 未保存になったら知らせ、未保存でなくなった・カードが外れたときは後片付けで取り消す（数え残しで移動を止め続けないように）。
@@ -167,19 +194,29 @@ export const SsbjNarrativeItemCard = ({
   }, [handledSeq, id]);
 
   // 親から頼まれたら（「保存して次へ」の次の項目）、この項目へ移って編集を始め、本文の欄に入る。
+  // 「編集」を押したとき（inPlace）は、今までどおりその場で編集を始める。親に頼まれて閉じるときは、入力を捨てて編集をやめる。
   const canEdit = entry.item !== null && entry.item !== undefined && !readOnly;
   useImperativeHandle(ref, () => ({
-    openForEdit: () => {
+    openForEdit: ({ inPlace = false } = {}) => {
       if (!canEdit || isEditing) return;
-      focusOnOpenRef.current = true;
+      focusOnOpenRef.current = !inPlace;
       startEdit();
-      cardRef.current?.scrollIntoView?.({ block: 'start', behavior: ssbjScrollBehavior() });
+    },
+    closeEdit: () => {
+      if (!isEditing) return;
+      // 保存の途中で閉じられたら、保存が終わっても次の項目へは移らない。
+      nextAfterSaveRef.current = false;
+      focusOnOpenRef.current = false;
+      setIsEditing(false);
     },
   }));
+  // 移るのは描き終えてから（同時に閉じたほかのカードの分だけ位置が動いた後）にする。先に移ると、閉じたカードが縮んで、
+  // このカードの上が固定した上のバーとタブの下に隠れるため。
   useEffect(() => {
     if (!isEditing || !focusOnOpenRef.current) return;
     focusOnOpenRef.current = false;
     textRef.current?.focus({ preventScroll: true });
+    cardRef.current?.scrollIntoView?.({ block: 'start', behavior: ssbjScrollBehavior() });
   }, [isEditing]);
 
   const saveAndNext = () => {
@@ -214,7 +251,7 @@ export const SsbjNarrativeItemCard = ({
       data-testid="ssbj-narrative-item"
       data-active={isActive || undefined}
       tabIndex={-1}
-      className={isActive ? 'scroll-mt-4 ring-2 ring-primary' : 'scroll-mt-4'}
+      className={isActive ? `${SSBJ_STICKY_SCROLL_MARGIN} ring-2 ring-primary` : SSBJ_STICKY_SCROLL_MARGIN}
       onFocus={() => onActivate?.(itemId)}
     >
       <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
@@ -227,7 +264,7 @@ export const SsbjNarrativeItemCard = ({
           {entry.item?.kind === 'company_supplement' && <Badge variant="outline">企業固有の補足</Badge>}
           {!entry.item && <Badge variant="warning">要求項目マスターに無い項目</Badge>}
           {!isEditing && entry.item && !readOnly && (
-            <Button type="button" variant="outline" size="sm" onClick={startEdit}>
+            <Button type="button" variant="outline" size="sm" onClick={() => (onRequestEdit ? onRequestEdit(itemId) : startEdit())}>
               <Pencil size={14} />
               編集
             </Button>

@@ -9,7 +9,10 @@
 // （タブを閉じる・再読み込みはブラウザの確認、アプリの中の移動は SsbjUnsavedChangesDialog）。
 // 左で扱っている項目（編集を始めた・フォーカスした）へ右のプレビューも動き、右の項目を押すと左のその入力カードへ移る。
 // 項目の「保存して次へ」で保存したら、画面の並びで次の入力済みでない項目の編集を開く。
-// 一覧の上に、スクロールしても付いてくる目次（SsbjNarrativeToc）を出し、項目ごとの状態の印からその項目へ移れる。
+// 一覧の上に目次（SsbjNarrativeToc。スクロールしても付いてこない）を出し、項目ごとの状態の印からその項目へ移れる。
+// 編集中のカードは 1 つにする（hooks/useSsbjNarrativeEditing.ts）。カードの「編集」・右のプレビューの項目・「保存して次へ」で
+// 別のカードを開くとき、編集中のカードに変更が無ければ閉じてから開き、変更があれば SsbjUnsavedChangesDialog で確かめる。
+// 項目へ移ったときは、固定した上のバーとタブのすぐ下に来る（カードと、章・項目の目印の scroll-margin-top）。
 
 import { useCallback, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -22,6 +25,7 @@ import { LoadingIndicator } from '@/components/ui/PageLoading';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { useSsbjEditorItemFocus } from '../hooks/useSsbjEditorItemFocus';
 import { useSsbjNarrativeDrafts } from '../hooks/useSsbjNarrativeDrafts';
+import { useSsbjNarrativeEditing } from '../hooks/useSsbjNarrativeEditing';
 import { useSsbjNarratives } from '../hooks/useSsbjNarratives';
 import { useSsbjReport } from '../hooks/useSsbjReport';
 import { saveSsbjNarrative } from '../services/narrativeService';
@@ -45,6 +49,7 @@ import { ssbjScrollBehavior } from '../utils/editorScroll';
 import { useSsbjMyRole } from '../hooks/useSsbjMyRole';
 import { isSsbjReadOnly } from '../utils/reportStatus';
 import { SSBJ_REQUIREMENTS, findSsbjNarrativeItem } from '../utils/requirementMaster';
+import { SSBJ_STICKY_SCROLL_MARGIN } from '../utils/stickyTop';
 import { SsbjEditorLayout } from './SsbjEditorLayout.client';
 import { SsbjLockedNotice } from './SsbjLockedNotice';
 import { SsbjRoleNotice } from './SsbjRoleNotice';
@@ -110,12 +115,18 @@ export const SsbjNarratives = ({ reportId }: { reportId: string }) => {
     replace(await saveSsbjNarrative(report, itemId, text, templateInput));
   };
 
-  // 項目ごとのカードの操作（「保存して次へ」で次の項目の編集を開くため）。
+  // 項目ごとのカードの操作（「保存して次へ」で次の項目の編集を開くため。別のカードを開く前に、編集中のカードを閉じるため）。
   const cardHandles = useRef(new Map<SsbjItemId, SsbjNarrativeItemCardHandle>());
   const cardRefOf = useCallback((itemId: SsbjItemId) => (handle: SsbjNarrativeItemCardHandle | null) => {
     if (handle) cardHandles.current.set(itemId, handle);
     else cardHandles.current.delete(itemId);
   }, []);
+  // 編集中のカードを 1 つにする（別のカードを開く前に、編集中のカードを閉じるか、変更があれば確かめる）。
+  const closeCard = useCallback((itemId: SsbjItemId) => cardHandles.current.get(itemId)?.closeEdit(), []);
+  const editing = useSsbjNarrativeEditing(dirtyItemIds, closeCard);
+  const confirmingLabel = editing.confirmingItemId
+    ? findSsbjNarrativeItem(editing.confirmingItemId)?.label ?? editing.confirmingItemId
+    : null;
   // 目次と一覧に使う、章ごとの項目（保存済みの内容）。「済みでない項目だけ表示」では一覧だけを絞り、目次は全項目を出す。
   const [onlyRemaining, setOnlyRemaining] = useState(false);
   const entriesBySection = SSBJ_SECTION_IDS.map(sectionId => ({
@@ -138,23 +149,26 @@ export const SsbjNarratives = ({ reportId }: { reportId: string }) => {
     }
     document.getElementById(ssbjNarrativeAnchorId(itemId))?.scrollIntoView?.({ block: 'start', behavior: ssbjScrollBehavior() });
   };
-  const selectFromPreview = (itemId: SsbjItemId) => {
+  const selectFromPreview = (itemId: SsbjItemId) => editing.requestOpen(itemId, () => {
     if (hiddenItemIds.has(itemId)) revealItem(itemId, 'edit');
     else itemFocus.requestEdit(itemId);
-  };
+  });
+  // カードの「編集」。ほかのカードを閉じたときは、閉じた分だけ位置が動くので、開くカードへ移る。
+  const requestEditFromCard = (itemId: SsbjItemId) => editing.requestOpen(itemId, closedOther => {
+    cardHandles.current.get(itemId)?.openForEdit({ inPlace: !closedOther });
+  });
   const saveAndNext = (itemId: SsbjItemId) => {
     const next = ssbjNextNarrativeToEdit(entriesBySection.flatMap(section => section.entries), itemId);
-    if (next) cardHandles.current.get(next)?.openForEdit();
+    if (next) editing.requestOpen(next, () => cardHandles.current.get(next)?.openForEdit(), itemId);
   };
 
   const requirementsOf = (sectionId: SsbjSectionId | null) =>
     SSBJ_REQUIREMENTS.filter(requirement => requirement.sectionId === sectionId);
 
   return (
-    // 画面全体はウィンドウがスクロールする（.page-content は高さが決まっておらずスクロールしない）。
-    // .page-content の overflow-y: auto のままだと、中の sticky（目次・帯・右側のプレビュー）がこの要素に貼り付いて
-    // 画面に付いてこないため、この画面では overflow を戻す。
-    <div className="page-content gt-scroll relative overflow-y-visible">
+    // 中の sticky（右側のプレビュー）が画面に付いてくるよう、.page-content の overflow は
+    // レイアウト（app/(app)/ssbj/[reportId]/layout.tsx）がレポートの中の全画面でまとめて戻す。
+    <div className="page-content gt-scroll relative">
       <PageHeading
         title="ガバナンス・戦略等の文章"
         titleAside={dirtyItemIds.length > 0 ? (
@@ -169,6 +183,13 @@ export const SsbjNarratives = ({ reportId }: { reportId: string }) => {
         itemLabels={dirtyLabels}
         onStay={leaveGuard.cancelLeave}
         onLeave={leaveGuard.confirmLeave}
+      />
+      {/* 編集中のカードに変更があるまま、別のカードを開こうとしたときの確認（「破棄して移動」で前のカードを閉じて開く）。 */}
+      <SsbjUnsavedChangesDialog
+        open={confirmingLabel !== null}
+        itemLabels={confirmingLabel !== null ? [confirmingLabel] : []}
+        onStay={editing.cancel}
+        onLeave={editing.confirmDiscard}
       />
       <div className="flex flex-col gap-4">
         <Link
@@ -219,13 +240,13 @@ export const SsbjNarratives = ({ reportId }: { reportId: string }) => {
             {entriesBySection.map(({ sectionId, entries }) => {
               const shown = entries.filter(entry => !hiddenItemIds.has(entry.itemId));
               return (
-              <section key={sectionId} id={`ssbj-narratives-${sectionId}`} className="flex scroll-mt-40 flex-col gap-3">
+              <section key={sectionId} id={`ssbj-narratives-${sectionId}`} className={`flex flex-col gap-3 ${SSBJ_STICKY_SCROLL_MARGIN}`}>
                 <h2 className="m-0 text-base font-bold">{SSBJ_SECTION_LABELS[sectionId]}</h2>
                 {onlyRemaining && shown.length === 0 && (
                   <p className="m-0 text-sm text-text-muted">この章の項目は、すべて済みです。</p>
                 )}
                 {shown.map(entry => (
-                  <div key={entry.itemId} id={ssbjNarrativeAnchorId(entry.itemId)} className="scroll-mt-40">
+                  <div key={entry.itemId} id={ssbjNarrativeAnchorId(entry.itemId)} className={SSBJ_STICKY_SCROLL_MARGIN}>
                     <SsbjNarrativeItemCard
                       entry={entry}
                       onSave={save}
@@ -236,6 +257,8 @@ export const SsbjNarratives = ({ reportId }: { reportId: string }) => {
                       onActivate={itemFocus.activate}
                       editRequest={itemFocus.editRequest}
                       onSaveAndNext={saveAndNext}
+                      onRequestEdit={requestEditFromCard}
+                      onEditingChange={editing.handleEditingChange}
                       ref={cardRefOf(entry.itemId)}
                     />
                   </div>

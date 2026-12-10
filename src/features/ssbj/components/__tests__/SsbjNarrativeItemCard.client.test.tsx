@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-import React, { act } from 'react';
+import React, { act, createRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { click, render, type RenderResult } from '@/lib/testing/render';
 import { fictionalNarratives } from '../../__fixtures__/fictionalReport';
 import { ssbjNarrativeEntriesOfSection } from '../../utils/narrative';
-import { SsbjNarrativeItemCard } from '../SsbjNarrativeItemCard.client';
+import { SsbjNarrativeItemCard, type SsbjNarrativeItemCardHandle } from '../SsbjNarrativeItemCard.client';
 
 // 画面全体（SsbjNarratives）のテストで確かめにくい、カード単体の後片付けを確かめる。
 
@@ -41,5 +41,64 @@ describe('SsbjNarrativeItemCard（未保存の知らせの後片付け）', () =
     rendered.unmount();
     rendered = null;
     expect(onDirtyChange).not.toHaveBeenCalled();
+  });
+});
+
+describe('SsbjNarrativeItemCard（編集中のカードを 1 つにするための知らせと操作）', () => {
+  const entry = ssbjNarrativeEntriesOfSection('governance', fictionalNarratives)
+    .find(candidate => candidate.itemId === 'governance.oversight_body')!;
+  const editButton = () => Array.from(document.querySelectorAll('button')).find(button => button.textContent?.trim() === '編集');
+  const textarea = () => document.querySelector<HTMLTextAreaElement>('textarea[aria-label="開示する文章"]');
+
+  it('「編集」は、onRequestEdit があれば親に頼み、自分では開かない', () => {
+    const onRequestEdit = vi.fn();
+    rendered = render(<SsbjNarrativeItemCard entry={entry} onSave={vi.fn()} onRequestEdit={onRequestEdit} />);
+    click(editButton()!);
+    expect(onRequestEdit).toHaveBeenCalledWith('governance.oversight_body');
+    expect(textarea()).toBeNull();
+  });
+
+  it('ref の openForEdit で開いて欄に入り、closeEdit で入力を捨てて閉じる。始めた・やめたことを知らせる', () => {
+    const ref = createRef<SsbjNarrativeItemCardHandle>();
+    const onEditingChange = vi.fn();
+    const onDraftChange = vi.fn();
+    rendered = render(
+      <SsbjNarrativeItemCard entry={entry} onSave={vi.fn()} onEditingChange={onEditingChange} onDraftChange={onDraftChange} ref={ref} />,
+    );
+    expect(onEditingChange).not.toHaveBeenCalled();
+
+    act(() => { ref.current!.openForEdit(); });
+    expect(textarea()).not.toBeNull();
+    expect(document.activeElement).toBe(textarea());
+    expect(onEditingChange).toHaveBeenLastCalledWith('governance.oversight_body', true);
+
+    setTextareaValue(textarea()!, '捨てる文章');
+    act(() => { ref.current!.closeEdit(); });
+    expect(textarea()).toBeNull();
+    expect(onEditingChange).toHaveBeenLastCalledWith('governance.oversight_body', false);
+    expect(onDraftChange).toHaveBeenLastCalledWith('governance.oversight_body', null);
+    expect(document.body.textContent).not.toContain('捨てる文章');
+  });
+
+  it('openForEdit の inPlace では、その場で開き、欄へは移らない', () => {
+    const ref = createRef<SsbjNarrativeItemCardHandle>();
+    rendered = render(<SsbjNarrativeItemCard entry={entry} onSave={vi.fn()} ref={ref} />);
+    act(() => { ref.current!.openForEdit({ inPlace: true }); });
+    expect(textarea()).not.toBeNull();
+    expect(document.activeElement).not.toBe(textarea());
+  });
+
+  it('編集中のままカードが外れたら、編集をやめた・編集中の内容が無くなったと知らせる', () => {
+    const onEditingChange = vi.fn();
+    const onDraftChange = vi.fn();
+    rendered = render(
+      <SsbjNarrativeItemCard entry={entry} onSave={vi.fn()} onEditingChange={onEditingChange} onDraftChange={onDraftChange} />,
+    );
+    click(editButton()!);
+    expect(onDraftChange.mock.lastCall?.[1]).not.toBeNull();
+    rendered.unmount();
+    rendered = null;
+    expect(onEditingChange).toHaveBeenLastCalledWith('governance.oversight_body', false);
+    expect(onDraftChange).toHaveBeenLastCalledWith('governance.oversight_body', null);
   });
 });
