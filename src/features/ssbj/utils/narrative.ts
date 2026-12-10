@@ -1,4 +1,4 @@
-// 四本柱・企業固有の補足の文章（T05）の純関数: 入力の正規化・検証と、要求項目マスターの項目への当てはめ。
+// ガバナンス・戦略等の文章（企業固有の補足を含む。T05）の純関数: 入力の正規化・検証と、要求項目マスターの項目への当てはめ。
 // 画面・プレビュー・CSV が同じ並び（マスターの順）と同じ「行が無い項目は未入力」の扱いで文章を出すため、ここに一本化する。
 
 import type {
@@ -11,6 +11,7 @@ import type {
   SsbjSectionId,
 } from '../types';
 import { isSsbjItemId, sectionOfItem } from './ids';
+import { normalizeSsbjNarrativeTemplateInput } from './narrativeTemplateChoice';
 import { SSBJ_NARRATIVE_ITEMS, findSsbjNarrativeItem } from './requirementMaster';
 
 export const SSBJ_NARRATIVE_TEXT_MAX_LENGTH = 5000;
@@ -145,3 +146,86 @@ export const mergeSsbjNarrativeDrafts = (
   }
   return merged;
 };
+
+const sameDisclosableText = (a: SsbjDisclosableText, b: SsbjDisclosableText): boolean =>
+  a.disclosure.state === b.disclosure.state
+  && (a.disclosure.state === 'answered' ? a.disclosure.value : null)
+    === (b.disclosure.state === 'answered' ? b.disclosure.value : null)
+  && a.internalNote === b.internalNote;
+
+// DB（jsonb）から読んだ選択はキーの順が入力の順と違うことがあるので、キーの順によらずに比べる。
+const sortedEntries = (record: Record<string, string>): string =>
+  JSON.stringify(Object.entries(record).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+
+const sameTemplateInput = (a: SsbjNarrativeTemplateInput | null, b: SsbjNarrativeTemplateInput | null): boolean => {
+  if (a === null || b === null) return a === b;
+  return a.version === b.version
+    && sortedEntries(a.choices) === sortedEntries(b.choices)
+    && sortedEntries(a.texts) === sortedEntries(b.texts);
+};
+
+/**
+ * 編集中のフォームに、保存済みの内容と違う（保存しないと消える）入力があるか。画面を離れる前の確認と「未保存 n」に使う。
+ * 保存したときと同じ正規化をしてから比べる（前後の空白だけの違いは未保存にしない）。
+ * 「入力済み」以外の状態で残っている本文（保存すると消える本文）と、選択式テンプレートの選択の違いも未保存として扱う。
+ */
+export const isSsbjNarrativeFormDirty = (
+  itemId: string,
+  saved: SsbjDisclosableText,
+  savedTemplateInput: SsbjNarrativeTemplateInput | null,
+  values: SsbjNarrativeFormValues,
+): boolean =>
+  !sameDisclosableText(normalizeSsbjNarrativeInput(values), saved)
+  || ssbjNarrativeTextWillBeDiscarded(values)
+  || !sameTemplateInput(
+    normalizeSsbjNarrativeTemplateInput(itemId, values.templateInput),
+    normalizeSsbjNarrativeTemplateInput(itemId, savedTemplateInput),
+  );
+
+/**
+ * 文章の状態が「済み」か（入力済みか非該当）。「非該当」も、該当しないと決めた（状態が決まった）ので済みとする。
+ * 進み具合（utils/reportProgress.ts）・目次・「保存して次へ」が同じ数え方を使う。
+ */
+export const ssbjNarrativeStateIsDone = (state: SsbjFieldState): boolean =>
+  state === 'answered' || state === 'not_applicable';
+
+/**
+ * 進み具合に数える文章の項目か（要求に答える項目）。企業固有の補足は任意なので数えない。
+ * 進み具合（utils/reportProgress.ts）・目次・「保存して次へ」が同じ対象を使う。
+ */
+export const ssbjNarrativeItemCountsForProgress = (item: SsbjNarrativeItem): boolean => item.kind === 'requirement';
+
+/**
+ * 残っている項目か（進み具合に数える要求の項目のうち、済みでないもの）。「保存して次へ」の行き先と、
+ * 目次の「済みでない項目だけ表示」で一覧に残す項目に使う。マスターに無い項目（item が null。編集できない）は残さない。
+ */
+export const ssbjNarrativeIsRemaining = (entry: SsbjNarrativeEntry): boolean =>
+  entry.item !== null
+  && ssbjNarrativeItemCountsForProgress(entry.item)
+  && !ssbjNarrativeStateIsDone(entry.text.disclosure.state);
+
+/**
+ * 「保存して次へ」で次に開く項目。画面の並び（章の順・マスターの順）で current より後ろにある、
+ * 残っている項目（ssbjNarrativeIsRemaining）のうち最初のもの。無ければ null（最後まで書き終えた）。
+ * 数え方は進み具合と同じなので、非該当の項目と任意の企業固有の補足には止まらない。
+ */
+export const ssbjNextNarrativeToEdit = (
+  entries: readonly SsbjNarrativeEntry[],
+  current: SsbjItemId,
+): SsbjItemId | null => {
+  const index = entries.findIndex(entry => entry.itemId === current);
+  if (index < 0) return null;
+  return entries.slice(index + 1).find(ssbjNarrativeIsRemaining)?.itemId ?? null;
+};
+
+/**
+ * 項目の並びのうち、済み（入力済みか非該当）の数と、進み具合に数える項目の数。目次の進み具合に使う。
+ * 画面のタブ（utils/reportProgress.ts）と同じ数え方: 要求に答える項目だけを数え、任意の企業固有の補足とマスターに無い項目は数えない。
+ */
+export const ssbjNarrativeProgress = (entries: readonly SsbjNarrativeEntry[]): { done: number; total: number } => {
+  const items = entries.filter(entry => entry.item !== null && ssbjNarrativeItemCountsForProgress(entry.item));
+  return { done: items.filter(entry => ssbjNarrativeStateIsDone(entry.text.disclosure.state)).length, total: items.length };
+};
+
+/** 項目のカードへ移るためのアンカーの ID（項目 ID の「.」は、URL の # で扱いやすいように「-」にする）。 */
+export const ssbjNarrativeAnchorId = (itemId: SsbjItemId): string => `ssbj-narrative-${itemId.replace(/\./g, '-')}`;

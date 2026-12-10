@@ -8,6 +8,7 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { OgtAdoptedValue, OgtSupplierReference, SsbjReportSnapshotV1 } from '../../src/features/ssbj/types';
 import { ogtValueKey } from '../../src/features/ssbj/utils/ogtValue';
+import { SSBJ_REPORT_CONTENTS } from '../../src/features/ssbj/utils/reportContents';
 import {
   FISCAL_YEAR_LABEL,
   ORG_A_USER,
@@ -95,6 +96,7 @@ const openPrintUrl = async (url: string): Promise<Page> => {
   await print.addInitScript(() => { window.print = () => undefined; });
   await print.goto(url);
   await expect(print.getByTestId('ssbj-preview-source')).toBeVisible();
+  await expect(print.locator('header nav[aria-label="パンくず"]')).toHaveCount(0);
   return print;
 };
 
@@ -143,7 +145,7 @@ test('1. レポートを作成する（選択中の年度に作られる）', as
   await expect(page.getByText(FISCAL_YEAR_LABEL).first()).toBeVisible();
 });
 
-test('2. 四本柱の文章を書く（開示する文章と内部メモを分けて保存する）', async () => {
+test('2. ガバナンス・戦略等の文章を書く（開示する文章と内部メモを分けて保存する）', async () => {
   await editNarrative('監督する機関・責任者', INPUT.narrative, INPUT.narrativeNote);
   await page.reload();
   const card = page.getByTestId('ssbj-narrative-item').filter({ has: page.getByRole('heading', { name: '監督する機関・責任者', exact: true }) });
@@ -407,7 +409,9 @@ test('13. 同時保存: 読み込んだ後に別の画面で内容が変わっ�
 test('14. 過去の版から新しい版を作る（作業中の内容は変えない）', async () => {
   await page.goto(reportPath('/versions'));
   const item = page.getByRole('listitem').filter({ has: page.getByText('版 1', { exact: true }) });
-  await item.getByRole('button', { name: 'この版から新版を作成' }).click();
+  // 新版の作成と復元は「その他の操作」のメニューに畳んである（メニューは行の外に開く）。
+  await item.getByRole('button', { name: 'その他の操作' }).click();
+  await page.getByRole('menuitem', { name: 'この版から新版を作成' }).click();
   await page.getByRole('dialog').getByRole('button', { name: '新版を作成' }).click();
   await expect(page.getByText('版 3 を作成しました。作業中データは変更されていません。')).toBeVisible();
 
@@ -495,5 +499,40 @@ test('16. 欠損と 0 を区別する（入力の無い項目・未算定の値�
   for (const value of ghg.values.filter(item => item.value.state === 'answered')) {
     const row = version1Csv.find(item => item[COLUMN.group] === 'GHG排出量' && item[COLUMN.target] === ogtValueKey(value))!;
     expect(row[COLUMN.state], ogtValueKey(value)).not.toBe('未算定');
+  }
+});
+
+test('17. パンくずで同じレポートの詳細・一覧へ直接移動でき、狭い画面でもリンクが残る', async () => {
+  const narrativeLabel = SSBJ_REPORT_CONTENTS.find(content => content.path === 'narratives')!.label;
+  const breadcrumb = page.getByRole('navigation', { name: 'パンくず', exact: true });
+  const current = breadcrumb.locator('[aria-current="page"]');
+  const detail = breadcrumb.getByRole('link', { name: 'レポート詳細', exact: true });
+  const list = breadcrumb.getByRole('link', { name: 'SSBJレポート', exact: true });
+
+  await page.goto(reportPath('/narratives'));
+  await expect(current).toHaveText(narrativeLabel);
+  await expect(breadcrumb.getByRole('link')).toHaveCount(2);
+  await expect(breadcrumb.getByRole('button')).toHaveCount(0);
+  await detail.click();
+  await expect(page).toHaveURL(url => url.pathname === reportPath());
+  await expect(current).toHaveText('レポート詳細');
+  await list.click();
+  await expect(page).toHaveURL(url => url.pathname === '/ssbj');
+  await expect(current).toHaveText('SSBJレポート');
+  await expect(breadcrumb.getByRole('link')).toHaveCount(0);
+
+  const viewport = page.viewportSize()!;
+  try {
+    await page.setViewportSize({ width: 320, height: 900 });
+    await page.goto(reportPath('/narratives'));
+    await expect(current).toHaveText(narrativeLabel);
+    await expect(detail).toBeInViewport({ ratio: 1 });
+    await expect(list).toBeInViewport({ ratio: 1 });
+    // 中間階層を経由せず、キーボードでも一覧へ直接移動できる。
+    await list.press('Enter');
+    await expect(page).toHaveURL(url => url.pathname === '/ssbj');
+    await expect(current).toHaveText('SSBJレポート');
+  } finally {
+    await page.setViewportSize(viewport);
   }
 });
