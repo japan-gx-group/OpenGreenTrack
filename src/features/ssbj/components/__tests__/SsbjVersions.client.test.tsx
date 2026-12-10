@@ -54,7 +54,7 @@ import { fictionalDisclosedTexts, fictionalInternalTexts } from '../../__fixture
 import { toSsbjDisclosedSnapshot } from '../../utils/disclosedSnapshot';
 import { downloadSsbjVersionCsv } from '../../services/versionCsv';
 import { saveSsbjReportVersion } from '../../services/versionClient';
-import { recordSsbjExport } from '../../services/auditLogService';
+import { listSsbjVersionAuditLogs, recordSsbjExport } from '../../services/auditLogService';
 import { restoreSsbjReportVersion } from '../../services/reportWorkflowClient';
 import { getMySsbjRole } from '../../services/memberRoleService';
 import { buildSsbjWorkbook, downloadSsbjWorkbook } from '../../services/versionXlsx';
@@ -284,6 +284,24 @@ describe('SsbjVersions', () => {
     expect(document.querySelector('[role="dialog"] [role="alert"]')?.textContent ?? '').toBe('');
     expect(vi.mocked(recordSsbjExport).mock.invocationCallOrder.at(-1)!)
       .toBeLessThan(vi.mocked(downloadSsbjWorkbook).mock.invocationCallOrder.at(-1)!);
+  });
+
+  it('証跡一式の確認では、承認の状況をサマリと同じ言葉で出す（承認した後に作成中に戻した版・承認していない版）', async () => {
+    vi.mocked(listSsbjVersionAuditLogs).mockResolvedValueOnce([{
+      id: 10, reportId: fictionalVersion.reportId, actorUserId: 'approver-1', action: 'status_change', targetType: 'report',
+      targetId: fictionalVersion.reportId, changedColumns: null,
+      details: { operation: 'approve', from: 'in_review', to: 'approved', versionId: fictionalVersion.id },
+      createdAt: '2025-06-05T00:00:00Z',
+    }]);
+    const { container } = await renderScreen();
+    await act(async () => { click(buttonWith(container, '証跡一式を出力')); await Promise.resolve(); });
+    for (let i = 0; i < 4; i += 1) await act(async () => { await Promise.resolve(); });
+    expect(document.querySelector('[data-testid="ssbj-trail-approval"]')?.textContent).toContain('現在の承認版ではありません');
+    await act(async () => { click(buttonWith(document, 'キャンセル')); });
+
+    await act(async () => { click(buttonWith(container, '証跡一式を出力')); await Promise.resolve(); });
+    for (let i = 0; i < 4; i += 1) await act(async () => { await Promise.resolve(); });
+    expect(document.querySelector('[data-testid="ssbj-trail-approval"]')?.textContent).toContain('承認していない版です');
   });
 
   it('証跡一式は、操作履歴に記録できなければ出さない', async () => {

@@ -1,15 +1,18 @@
 'use client';
 
 // 証跡一式（R2-33）の出力の確認ダイアログ。内部メモ・内部記録を含めるかを選ばせる（既定は含めない）。処理中は閉じさせない。
+// 承認の状況は、サマリと同じ言葉で出す（utils/auditTrail.ts の SSBJ_TRAIL_APPROVAL_LABELS）。
 
 import { FileSpreadsheet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { SSBJ_TRAIL_APPROVAL_LABELS, type SsbjTrailApproval } from '../utils/auditTrail';
 
 interface SsbjAuditTrailDialogProps {
   versionNumber: number | null;
-  isApprovedVersion: boolean;
+  /** 承認の状況。読み込み中・読めなかったときは null（何も出さない。出力の時に読み直してサマリに書く）。 */
+  approval: SsbjTrailApproval | null;
   internalRecords: boolean;
   onInternalRecordsChange: (value: boolean) => void;
   isExporting: boolean;
@@ -19,7 +22,7 @@ interface SsbjAuditTrailDialogProps {
 }
 
 export const SsbjAuditTrailDialog = ({
-  versionNumber, isApprovedVersion, internalRecords, onInternalRecordsChange, isExporting, errorMessage, onConfirm, onCancel,
+  versionNumber, approval, internalRecords, onInternalRecordsChange, isExporting, errorMessage, onConfirm, onCancel,
 }: SsbjAuditTrailDialogProps) => (
   <Dialog open={versionNumber !== null} onOpenChange={next => { if (!next && !isExporting) onCancel(); }}>
     <DialogContent className="sm:max-w-lg">
@@ -34,8 +37,16 @@ export const SsbjAuditTrailDialog = ({
             <p className="m-0">
               明細は出力した時点の OGT のデータです。保存版を作った後に OGT で算定し直していると、サマリの照合が「不一致」になります。
             </p>
-            {!isApprovedVersion && (
-              <p className="m-0 font-semibold text-warning">この版は承認した版ではありません（社内確認用として出力されます）。</p>
+            {approval === 'none' && (
+              <p className="m-0 font-semibold text-warning" data-testid="ssbj-trail-approval">
+                この版は{SSBJ_TRAIL_APPROVAL_LABELS.none}です（社内確認用として出力されます）。
+              </p>
+            )}
+            {approval === 'past' && (
+              <p className="m-0 font-semibold text-warning" data-testid="ssbj-trail-approval">
+                この版は承認したことがありますが、現在の承認版ではありません（承認の後に作成中に戻したか、別の版を承認しています）。
+                サマリには「{SSBJ_TRAIL_APPROVAL_LABELS.past}」と出ます。
+              </p>
             )}
           </div>
         </DialogDescription>

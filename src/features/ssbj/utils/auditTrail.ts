@@ -241,10 +241,41 @@ export const reconcileTrail = (ghg: SsbjGhgAdoption | null | undefined, trail: S
 // シートの行
 // ---------------------------------------------------------------------------
 
+/**
+ * 選んだ保存版の承認の状況。
+ * - current: 今の承認版
+ * - past: 承認したことがあるが、今の承認版ではない（承認の後に作成中に戻した・別の版を後から承認した）
+ * - none: 承認したことがない（社内確認用）
+ */
+export type SsbjTrailApproval = 'current' | 'past' | 'none';
+
+export const SSBJ_TRAIL_APPROVAL_LABELS: Record<SsbjTrailApproval, string> = {
+  current: '承認した版',
+  past: '承認した版（現在の承認版ではない）',
+  none: '承認していない版',
+};
+
+/**
+ * 承認の状況を決める。今の承認版（レポートの approvedVersionId）でなくても、その版の承認の記録
+ * （versionLogs の status_change・operation = approve・details.versionId = 版の ID）があれば「承認したことがある」とする。
+ * 今の承認版の ID だけで決めると、作成中に戻した後や別の版を承認した後に「承認していない版」と出て、
+ * 同じ Excel の「操作履歴」のシート（承認の記録が載る）と食い違うため。
+ */
+export const ssbjTrailApprovalOf = (
+  versionId: string,
+  approvedVersionId: string | null,
+  versionLogs: readonly SsbjAuditLog[],
+): SsbjTrailApproval => {
+  if (approvedVersionId === versionId) return 'current';
+  const approvedBefore = versionLogs.some(log => log.action === 'status_change'
+    && log.details.operation === 'approve' && log.details.versionId === versionId);
+  return approvedBefore ? 'past' : 'none';
+};
+
 export type TrailExportContext = {
   version: { id: string; versionNumber: number; snapshot: SsbjReportSnapshotV1 };
-  /** 承認した版か（承認していない版は社内確認用）。 */
-  isApprovedVersion: boolean;
+  /** 承認の状況（ssbjTrailApprovalOf）。承認していない版は社内確認用。 */
+  approval: SsbjTrailApproval;
   generatedAt: string;
   generatedBy: string;
   /** 内部メモ・内部記録（根拠文書の資料名・保管先・ファイルの記録、活動量のメモなど）を含めるか。既定は含めない。 */
@@ -270,7 +301,7 @@ export const trailSummaryRows = (
     ['SSBJレポート 証跡一式（社内確認用・保証の対応用）'],
     ['レポート名', snapshot.report.title],
     ['年度・期間', `${snapshot.report.fiscalYearLabel}（${snapshot.report.periodStart} 〜 ${snapshot.report.periodEnd}）`],
-    ['保存版', `版 ${context.version.versionNumber}（${context.isApprovedVersion ? '承認した版' : '承認していない版'}）`, context.version.id],
+    ['保存版', `版 ${context.version.versionNumber}（${SSBJ_TRAIL_APPROVAL_LABELS[context.approval]}）`, context.version.id],
     ['出力日時', context.generatedAt],
     ['出力した人', context.generatedBy],
     ['内部メモ・内部記録', context.internalRecords ? '含める' : '含めない'],

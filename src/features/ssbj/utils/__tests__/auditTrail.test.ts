@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { fictionalGhgAdoption, fictionalSnapshot } from '../../__fixtures__/fictionalReport';
-import type { SsbjAuditTrailDetails, SsbjTrailDetail } from '../../types';
+import type { SsbjAuditLog, SsbjAuditTrailDetails, SsbjTrailDetail } from '../../types';
 import {
   decimalStringsEqual,
   reconcileTrail,
   roundDecimalString,
+  ssbjTrailApprovalOf,
   sumDecimalStrings,
   toSsbjAuditTrailDetails,
   trailDetailRows,
@@ -67,7 +68,7 @@ const matchingTrail: SsbjAuditTrailDetails = {
 
 const context = (internalRecords = false): TrailExportContext => ({
   version: { id: 'version-1', versionNumber: 2, snapshot: fictionalSnapshot },
-  isApprovedVersion: true,
+  approval: 'current',
   generatedAt: '2025-06-10T00:00:00.000Z',
   generatedBy: '架空 太郎',
   internalRecords,
@@ -141,6 +142,13 @@ describe('シートの行', () => {
     expect(rows).toContainEqual(['Scope 1', 'scope1', '812.345', '812.345', 't-CO2e', '一致', '2']);
   });
 
+  it('承認したことがあるが今の承認版ではない版・承認していない版を、サマリで区別する', () => {
+    const summaryOf = (approval: TrailExportContext['approval']) =>
+      trailSummaryRows({ ...context(), approval }, reconcileTrail(fictionalGhgAdoption, matchingTrail)).rows;
+    expect(summaryOf('past')).toContainEqual(['保存版', '版 2（承認した版（現在の承認版ではない））', 'version-1']);
+    expect(summaryOf('none')).toContainEqual(['保存版', '版 2（承認していない版）', 'version-1']);
+  });
+
   it('内部メモ・内部記録は既定では出さない（活動量のメモ・根拠文書の資料名・外部算定値の出典）', () => {
     const text = JSON.stringify([
       trailDetailRows(matchingTrail, false),
@@ -186,5 +194,33 @@ describe('toSsbjAuditTrailDetails', () => {
     expect(toSsbjAuditTrailDetails(matchingTrail)).toBe(matchingTrail);
     expect(() => toSsbjAuditTrailDetails({ ...matchingTrail, details: [{ ...matchingTrail.details[0], emissions: 1 }] })).toThrow();
     expect(() => toSsbjAuditTrailDetails(null)).toThrow();
+  });
+});
+
+describe('ssbjTrailApprovalOf（選んだ保存版の承認の状況）', () => {
+  const approveLog = (versionId: string, id = 1): SsbjAuditLog => ({
+    id, reportId: 'report-1', actorUserId: 'approver-1', action: 'status_change', targetType: 'report', targetId: 'report-1',
+    changedColumns: null, details: { operation: 'approve', from: 'in_review', to: 'approved', versionId }, createdAt: '2025-06-05T00:00:00Z',
+  });
+  const createLog: SsbjAuditLog = {
+    id: 2, reportId: 'report-1', actorUserId: 'user-1', action: 'version_create', targetType: 'version', targetId: 'version-1',
+    changedColumns: null, details: { versionNumber: 2 }, createdAt: '2025-06-04T00:00:00Z',
+  };
+
+  it('今の承認版なら current', () => {
+    expect(ssbjTrailApprovalOf('version-1', 'version-1', [createLog, approveLog('version-1')])).toBe('current');
+  });
+
+  it('承認の後に作成中に戻した版（今の承認版が無い）は、承認の記録から past にする', () => {
+    expect(ssbjTrailApprovalOf('version-1', null, [createLog, approveLog('version-1')])).toBe('past');
+  });
+
+  it('別の版を後から承認したときも、前に承認した版は past にする', () => {
+    expect(ssbjTrailApprovalOf('version-1', 'version-2', [createLog, approveLog('version-1')])).toBe('past');
+  });
+
+  it('承認の記録が無い版、別の版の承認の記録しか無い版は none', () => {
+    expect(ssbjTrailApprovalOf('version-1', null, [createLog])).toBe('none');
+    expect(ssbjTrailApprovalOf('version-1', 'version-2', [createLog, approveLog('version-2')])).toBe('none');
   });
 });

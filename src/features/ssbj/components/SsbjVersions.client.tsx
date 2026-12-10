@@ -304,7 +304,7 @@ export const SsbjVersions = ({ reportId }: { reportId: string }) => {
       </div>
       <SsbjAuditTrailDialog
         versionNumber={versions.find(version => version.id === trail.versionId)?.versionNumber ?? null}
-        isApprovedVersion={report?.review.approvedVersionId === trail.versionId}
+        approval={trail.approval}
         internalRecords={trail.internalRecords}
         onInternalRecordsChange={trail.setInternalRecords}
         isExporting={trail.isExporting}
