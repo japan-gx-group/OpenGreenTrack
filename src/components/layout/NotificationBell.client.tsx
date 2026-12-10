@@ -1,17 +1,14 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, Bell, CheckCircle2, Info } from 'lucide-react';
 import {
   countUnread,
   formatRelativeTime,
-  getNotifications,
-  getReadMarker,
-  setReadMarker,
-  type AppNotification,
   type AppNotificationLevel,
 } from '@/features/notifications/services/notificationService';
+import { useNotifications } from '@/features/notifications/hooks/useNotifications';
 
 const LEVEL_ICON: Record<AppNotificationLevel, typeof Info> = {
   info: CheckCircle2,
@@ -27,26 +24,7 @@ const LEVEL_COLOR: Record<AppNotificationLevel, string> = {
 
 export const NotificationBell = ({ refreshToken }: { refreshToken: number }) => {
   const [isOpen, setIsOpen] = useState(false);
-  const [notifications, setNotifications] = useState<AppNotification[]>([]);
-  const [readMarker, setReadMarkerState] = useState<string | null>(null);
-
-  useEffect(() => {
-    let isMounted = true;
-    getNotifications()
-      .then(items => {
-        if (!isMounted) return;
-        setNotifications(items);
-        // localStorage は SSR では読めないため、取得完了後（クライアント）に既読基準を取り込む。
-        // お知らせが0件のうちは未読数も0なので、この時点まで読まなくても表示は変わらない。
-        setReadMarkerState(getReadMarker());
-      })
-      .catch(() => {
-        // お知らせが取れなくても画面本体には影響しないため、空のまま黙って続行する。
-      });
-    return () => {
-      isMounted = false;
-    };
-  }, [refreshToken]);
+  const { notifications, readMarker, markRead } = useNotifications(refreshToken);
 
   const unreadCount = countUnread(notifications, readMarker);
 
@@ -55,9 +33,7 @@ export const NotificationBell = ({ refreshToken }: { refreshToken: number }) => 
     setIsOpen(nextOpen);
     // 開いた時点を既読の基準にする（個別の既読管理は持たない）。
     if (nextOpen && notifications.length > 0) {
-      const latest = notifications[0].occurredAt;
-      setReadMarker(latest);
-      setReadMarkerState(latest);
+      markRead(notifications[0].occurredAt);
     }
   };
 

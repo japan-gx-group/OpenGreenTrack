@@ -3,7 +3,7 @@
 // 実DBは使わず、@/lib/supabase/client をテーブルごとの固定行を返すスタブに差し替えて
 //   - 算定バッチ / IDEA 取込の各状態 → お知らせ（level / title / href）への対応
 //   - 2 ソースを occurredAt の新しい順に結合し、MAX_NOTIFICATIONS（8 件）で切ること
-//   - 片方のテーブルが読めなくても、読めた側だけでお知らせを出すこと
+//   - 片方のテーブルが読めなくても、読めた側だけでお知らせを出すこと（両方読めなければ失敗として投げること）
 // と、既読マーカー（localStorage）・未読数・相対時刻の純粋ロジックを検証する。
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -229,6 +229,15 @@ describe('getNotifications: 結合・並び順・件数', () => {
 
     const notifications = await getNotifications();
     expect(notifications.map((notification) => notification.id)).toEqual(['idea:i1']);
+  });
+
+  it('両方のテーブルが読めないとき、0 件のお知らせではなく失敗として投げる', async () => {
+    // supabase-js は通信断や期限切れのトークンでも reject せず { data: null, error } で返す。
+    // 0 件として返すと、呼び出し側は「お知らせが無い」と区別できず表示中の一覧を消してしまう。
+    tableResults.set('calculation_batches', { data: null, error: { message: 'fetch failed' } });
+    tableResults.set('idea_imports', { data: null, error: { message: 'fetch failed' } });
+
+    await expect(getNotifications()).rejects.toThrow('fetch failed');
   });
 
   it('どちらも空なら空配列', async () => {

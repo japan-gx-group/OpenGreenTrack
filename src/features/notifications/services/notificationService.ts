@@ -129,6 +129,12 @@ export const getNotifications = async (): Promise<AppNotification[]> => {
       .limit(PER_SOURCE_LIMIT),
   ]);
 
+  // 両方とも読めないときは、0 件と区別できるよう失敗として投げる。
+  // supabase-js は通信断や期限切れのトークンでも reject せず error を入れて返すため、ここで判定する。
+  if (batches.error && imports.error) {
+    throw new Error(`お知らせを取得できませんでした: ${batches.error.message}`);
+  }
+
   // どちらか一方が読めなくても、読めた側だけで通知を出す（ベルは補助的な導線のため）。
   const notifications = [
     ...(((batches.data ?? []) as unknown as BatchRow[]).map(toBatchNotification)),
