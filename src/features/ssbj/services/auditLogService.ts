@@ -53,6 +53,23 @@ export const listSsbjAuditLogs = async (reportId: string): Promise<SsbjAuditLog[
 };
 
 /**
+ * レポートの最新の状態の変更 1 件（無ければ null）。差戻しの理由を画面の上に出すかの判定に使う
+ * （状態の変更は必ず 1 件ずつ記録されるので、最新の 1 件が今の状態に至った操作になる）。
+ */
+export const getLatestSsbjStatusChange = async (reportId: string): Promise<SsbjAuditLog | null> => {
+  const { data, error } = await createClient()
+    .from('ssbj_audit_logs')
+    .select(SELECT_COLUMNS)
+    .eq('reportId', reportId)
+    .eq('action', 'status_change')
+    .order('id', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error('差戻しの理由の取得に失敗しました');
+  return data ? toSsbjAuditLog(data as SsbjAuditLogRow) : null;
+};
+
+/**
  * 最新のレビュー依頼の日時（操作履歴の最後の状態の変更のうち、依頼 submit の記録）。依頼したことが無ければ null。
  * 保存履歴の「版を比べる」で、既定の比べる版（依頼より前の最後の版）を決めるために使う。閲覧者は操作履歴を読めない（RLS）ので呼ばない。
  */
