@@ -31,6 +31,16 @@ const appRefresh = vi.hoisted(() => ({ refreshToken: 0 }));
 vi.mock('@/hooks/useAppRefresh', () => ({
   useAppRefresh: () => ({ refreshToken: appRefresh.refreshToken, requestRefresh: () => {} }),
 }));
+// jsdom では ResponsiveContainer がサイズを持たずグラフが描かれないので、固定の幅・高さを子のグラフに渡す。
+vi.mock('recharts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('recharts')>();
+  return {
+    ...actual,
+    ResponsiveContainer: ({ children }: { children: React.ReactElement<{ width?: number; height?: number }> }) => (
+      <div>{React.cloneElement(children, { width: 600, height: 270 })}</div>
+    ),
+  };
+});
 
 // デモデータと同じ形の ID（版と variant の桁が 0）
 const LOCATION_ID = '11111111-aaaa-0000-0000-000000000001';
@@ -168,6 +178,23 @@ describe('LocationDetail', () => {
     expect(getLocationById).toHaveBeenCalledWith(LOCATION_ID);
     expect(rendered.container.textContent).toContain('東京本社');
     expect(rendered.container.textContent).not.toContain('拠点が見つかりません');
+  });
+
+  it('月別グラフのY軸の目盛りは、詳細表示の小数3桁固定にせず末尾のゼロを付けない', async () => {
+    vi.mocked(getLocationDetailData).mockResolvedValueOnce({
+      ...detailWithData(8000),
+      monthlyData: [
+        { name: '4月', scope1: 8000, scope2: 0, scope3: 0 },
+        { name: '5月', scope1: 3000, scope2: 0, scope3: 0 },
+      ],
+    });
+    rendered = render(<LocationDetail locationId={LOCATION_ID} />);
+    await flushPromises();
+
+    const ticks = Array.from(rendered.container.querySelectorAll('.recharts-yAxis-tick-labels text')).map(
+      (tick) => tick.textContent,
+    );
+    expect(ticks).toEqual(['0', '2,000', '4,000', '6,000', '8,000']);
   });
 
   describe('年度・拠点の切替中の表示', () => {

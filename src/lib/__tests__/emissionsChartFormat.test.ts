@@ -31,6 +31,12 @@ describe('formatEmissionsAxisTick', () => {
     expect(formatEmissionsAxisTick(25)).toBe('25');
   });
 
+  it('詳細表示（小数3桁固定）と違い、末尾のゼロを付けない', () => {
+    expect(formatEmissionsAxisTick(2000)).toBe('2,000');
+    expect(formatEmissionsAxisTick(0.5)).toBe('0.5');
+    expect(formatEmissionsAxisTick(12.3456)).toBe('12.346');
+  });
+
   it('小さな目盛りを「<0.1」に潰さず区別して出す', () => {
     expect(formatEmissionsAxisTick(0)).toBe('0');
     expect(formatEmissionsAxisTick(0.02)).toBe('0.02');
