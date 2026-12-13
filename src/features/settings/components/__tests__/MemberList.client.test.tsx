@@ -185,6 +185,16 @@ describe('MemberList のロール', () => {
     expect(createInvite).toHaveBeenCalledWith({ email: 'new@example.com', role: 'admin' });
   });
 
+  it('管理者が「メンバーを招待」を押したとき、モーダルの見出しを起動ボタンと同じ「メンバーの招待」と表示する', async () => {
+    mocks.currentProfile = { id: 'admin-1', role: 'admin' };
+    const container = await mount();
+
+    click(buttonByText(container, 'メンバーを招待') as HTMLButtonElement);
+
+    const heading = container.querySelector('[role="dialog"] h3');
+    expect(heading?.textContent).toBe('メンバーの招待');
+  });
+
   it('組織に管理者が 1 人もいなければ、復旧の手順へ案内する（だれが見ても出す）', async () => {
     mocks.currentProfile = { id: 'member-1', role: 'logger' };
     mocks.profiles[0].role = 'logger';
