@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React, { act } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { click, render, type RenderResult } from '@/lib/testing/render';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { click, focusElement, keyDown, render, type RenderResult } from '@/lib/testing/render';
 import type { LocationDeletionImpact } from '../../services/locationDeletionGuard';
 import {
   countScope3StackedRecords,
@@ -29,8 +29,10 @@ vi.mock('../../services/locationService', async (importOriginal) => ({
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
+// 「最新データに更新」で増える値は、一覧取得エラーのテストから切り替える。
+const appRefresh = vi.hoisted(() => ({ refreshToken: 0 }));
 vi.mock('@/hooks/useAppRefresh', () => ({
-  useAppRefresh: () => ({ refreshToken: 0, requestRefresh: () => {} }),
+  useAppRefresh: () => ({ refreshToken: appRefresh.refreshToken, requestRefresh: () => {} }),
 }));
 
 const TOKYO: LocationRecord = {
@@ -78,13 +80,31 @@ const openDeleteModal = async (): Promise<RenderResult> => {
   await flushPromises();
   const menuTrigger = rendered.container.querySelector<HTMLButtonElement>('button[title="操作"]');
   if (!menuTrigger) throw new Error('行メニューのボタンが見つかりません');
-  click(menuTrigger);
-  click(findButton(rendered.container, '削除'));
+  // メニュー（Radix の DropdownMenu）はキーボードで開く。項目は Portal で document.body 直下に描かれる
+  focusElement(menuTrigger);
+  keyDown(menuTrigger, 'Enter');
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  const deleteItem = Array.from(document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
+    (element) => element.textContent?.trim() === '削除',
+  );
+  if (!deleteItem) throw new Error('メニュー項目「削除」が見つかりません');
+  click(deleteItem);
   await flushPromises();
   return rendered;
 };
 
 describe('Locations 削除確認モーダル', () => {
+  beforeAll(() => {
+    // Radix のポップアップが位置計算に使う API。jsdom には無いため、何もしない実装を差し込む。
+    globalThis.ResizeObserver ??= class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+  });
+
   beforeEach(() => {
     vi.mocked(getLocations).mockResolvedValue([TOKYO]);
     vi.mocked(countScope3StackedRecords).mockResolvedValue(0);
@@ -143,5 +163,73 @@ describe('Locations 削除確認モーダル', () => {
     expect(deleteLocation).toHaveBeenCalledWith(TOKYO.id);
 
     unmount();
+  });
+});
+
+describe('Locations 一覧取得エラー', () => {
+  beforeEach(() => {
+    appRefresh.refreshToken = 0;
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+    document.body.innerHTML = '';
+  });
+
+  // 取得の失敗（then/catch/finally の連鎖）を描画まで流し切る。
+  const settle = async () => {
+    for (let index = 0; index < 3; index += 1) await flushPromises();
+  };
+
+  it('取得に失敗した場合は空状態ではなく再試行手段を表示する', async () => {
+    vi.mocked(getLocations)
+      .mockRejectedValueOnce(new Error('network error'))
+      .mockResolvedValueOnce([TOKYO]);
+    const rendered = render(<Locations />);
+    await settle();
+
+    expect(rendered.container.textContent).toContain('拠点を取得できませんでした');
+    expect(rendered.container.textContent).not.toContain('条件に合致する拠点が見つかりません');
+    click(findButton(rendered.container, '再試行'));
+    await settle();
+    expect(getLocations).toHaveBeenCalledTimes(2);
+    expect(rendered.container.textContent).toContain('東京本社');
+    expect(rendered.container.textContent).not.toContain('拠点を取得できませんでした');
+    rendered.unmount();
+  });
+
+  it('再試行の間も「見つかりません」は出さず、再試行も失敗したら表示を残してトーストで知らせる', async () => {
+    let failRetry: (error: Error) => void = () => {};
+    vi.mocked(getLocations)
+      .mockRejectedValueOnce(new Error('network error'))
+      .mockImplementationOnce(() => new Promise((_, reject) => { failRetry = reject; }));
+    const rendered = render(<Locations />);
+    await settle();
+
+    click(findButton(rendered.container, '再試行'));
+    await settle();
+    expect(rendered.container.textContent).toContain('拠点を取得できませんでした');
+    expect(rendered.container.textContent).not.toContain('条件に合致する拠点が見つかりません');
+
+    await act(async () => failRetry(new Error('network error')));
+    await settle();
+    expect(rendered.container.textContent).toContain('拠点を取得できませんでした');
+    expect(document.body.textContent).toContain('拠点の取得に失敗しました');
+    rendered.unmount();
+  });
+
+  it('一覧を出したあとで「最新データに更新」に失敗しても、前の一覧を残す', async () => {
+    vi.mocked(getLocations).mockResolvedValueOnce([TOKYO]).mockRejectedValueOnce(new Error('network error'));
+    const rendered = render(<Locations />);
+    await settle();
+    expect(rendered.container.textContent).toContain('東京本社');
+
+    appRefresh.refreshToken = 1;
+    rendered.rerender(<Locations />);
+    await settle();
+    expect(getLocations).toHaveBeenCalledTimes(2);
+    expect(rendered.container.textContent).toContain('東京本社');
+    expect(rendered.container.textContent).not.toContain('拠点を取得できませんでした');
+    rendered.unmount();
   });
 });

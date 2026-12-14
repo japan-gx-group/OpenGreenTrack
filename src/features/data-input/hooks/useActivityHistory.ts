@@ -4,10 +4,11 @@
 // 画面を開いたときと、ヘッダーの更新ボタン（refreshToken）で取り直す。
 // 保存直後の行は prepend で先頭に足し、しばらく「NEW」を出す。
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAppRefresh } from '@/hooks/useAppRefresh';
 import type { ShowToast } from '@/hooks/useToast';
 import { formatDateTime } from '@/lib/datetime';
+import { formatEmissionsNumber } from '@/lib/emissionsFormat';
 import { SCOPE3_CATEGORY_NAMES } from '@/features/scope-analysis/services/scopeAnalysisService';
 import { getActivityHistoryRecords, getManualEntryLocations } from '../services/activityRecordService';
 import type { HistoryFilterItem } from '../services/activityHistoryFilter';
@@ -49,7 +50,7 @@ const toHistoryPeriod = (periodStart: string, periodEnd: string) =>
 const formatEmissions = (emissions: number | null | undefined): string =>
   emissions === null || emissions === undefined
     ? '未算定'
-    : emissions.toLocaleString('ja-JP', { maximumFractionDigits: 3 });
+    : formatEmissionsNumber(emissions, { precision: 'detail' });
 
 // Scope3積上げ行のカテゴリ表示（例 'カテゴリ1: 購入した製品・サービス'）。
 const toScope3CategoryLabel = (record: SavedManualActivityRecord): string | null => {
@@ -129,6 +130,8 @@ export interface ActivityHistory {
   refresh: () => Promise<void>;
   /** 保存した行を先頭に足し、しばらく「NEW」を出す。1 ページ目へ戻すのは呼び出し側の責務 */
   prepend: (record: SavedManualActivityRecord) => void;
+  /** 編集で帳票を足した・外したときに、その記録の帳票の数をその場で直す（一覧の取り直しはしない） */
+  adjustEvidenceCount: (recordId: string, delta: number) => void;
   /**
    * 未算定（emission_results が無い）レコード。「未算定分を再計算」の対象と件数表示に使う。
    * 係数未解決で残った分も含む（係数を登録した後にここから再計算できる）。
@@ -156,21 +159,31 @@ export function useActivityHistory(showToast: ShowToast): ActivityHistory {
   useEffect(() => {
     let isMounted = true;
 
-    Promise.all([getManualEntryLocations(), getActivityHistoryRecords()])
-      .then(([fetchedManualEntryLocations, fetchedManualActivityRecords]) => {
+    // 拠点と入力履歴は互いに独立して使えるため、片方が失敗しても取れた側は画面に出す。
+    // 案内も、どちらが取れなかったのかが分かる文言にする。
+    Promise.allSettled([getManualEntryLocations(), getActivityHistoryRecords()]).then(
+      ([locationsResult, historyResult]) => {
         if (!isMounted) {
           return;
         }
 
-        setManualEntryLocations(fetchedManualEntryLocations);
-        setHistory(fetchedManualActivityRecords.map((record) => toHistoryItem(record)));
-      })
-      .catch(() => {
-        // 取得失敗時も画面が固まらないよう握りつぶさずに通知する。
-        if (isMounted) {
-          showToast('拠点の取得に失敗しました。時間をおいて再度お試しください。', 'error');
+        if (locationsResult.status === 'fulfilled') {
+          setManualEntryLocations(locationsResult.value);
         }
-      });
+        if (historyResult.status === 'fulfilled') {
+          setHistory(historyResult.value.map((record) => toHistoryItem(record)));
+        }
+
+        // 取得失敗時も画面が固まらないよう握りつぶさずに通知する。
+        const failedTargets = [
+          locationsResult.status === 'rejected' ? '拠点' : null,
+          historyResult.status === 'rejected' ? '入力履歴' : null,
+        ].filter((target) => target !== null);
+        if (failedTargets.length > 0) {
+          showToast(`${failedTargets.join('・')}の取得に失敗しました。時間をおいて再度お試しください。`, 'error');
+        }
+      },
+    );
 
     return () => {
       isMounted = false;
@@ -202,7 +215,17 @@ export function useActivityHistory(showToast: ShowToast): ActivityHistory {
     highlightTimersRef.current.add(timer);
   };
 
+  const adjustEvidenceCount = useCallback((recordId: string, delta: number) => {
+    setHistory((current) =>
+      current.map((item) =>
+        item.record?.id === recordId
+          ? { ...item, record: { ...item.record, evidenceCount: Math.max(0, item.record.evidenceCount + delta) } }
+          : item,
+      ),
+    );
+  }, []);
+
   const uncalculatedItems = useMemo(() => history.filter((item) => item.emissions === null), [history]);
 
-  return { history, manualEntryLocations, isRefreshing, refresh, prepend, uncalculatedItems };
+  return { history, manualEntryLocations, isRefreshing, refresh, prepend, adjustEvidenceCount, uncalculatedItems };
 }

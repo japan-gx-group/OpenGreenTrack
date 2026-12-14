@@ -6,6 +6,7 @@
 // 429 は「保存済みだが未算定」の状態を黙って残さないよう、Retry-After を読み取って
 // 自動再試行（calculationScheduler）へ渡す。
 
+import { formatEmissionsNumber } from '@/lib/emissionsFormat';
 import { RATE_LIMIT_RETRY_AFTER_SECONDS } from '@/lib/security/apiRateLimit';
 import {
   SCOPE2_BASIS_UNRESOLVED_REASON_MESSAGES,
@@ -210,10 +211,9 @@ export const buildCalculationMessages = (
 
   if (result.processedCount > 0) {
     messages.push(
-      `排出量の自動計算が完了しました（${result.processedCount}件、合計 ${result.totalEmissionsDelta.toLocaleString(
-        'ja-JP',
-        { maximumFractionDigits: 3 },
-      )} t-CO2e）。`,
+      `排出量の自動計算が完了しました（${result.processedCount}件、合計 ${formatEmissionsNumber(result.totalEmissionsDelta, {
+        precision: 'detail',
+      })} t-CO2e）。`,
     );
   }
   for (const [reason, count] of result.unresolvedCountByReason) {
@@ -229,9 +229,9 @@ export const buildCalculationMessages = (
     messages.push(`${count}件は${SCOPE2_BASIS_UNRESOLVED_REASON_MESSAGES[reason]}`);
   }
   if (uncoveredCount > 0) {
-    // 算定年度の登録は全メンバーが行える（ロール判定は無効）。
+    // 算定年度の登録は管理者だけが行える（メンバーには管理者への依頼を促す）。
     messages.push(
-      `${uncoveredCount}件は対象期間の算定年度が未登録のため、まだ排出量が計算されていません。\nデータは保存済みです。企業・メンバー設定 > 算定年度の管理で該当年度を登録してください。登録後は保存済みデータの排出量も計算できる状態になります（この画面を再読み込みすると最新の算定年度が反映されます）。`,
+      `${uncoveredCount}件は対象期間の算定年度が未登録のため、まだ排出量が計算されていません。\nデータは保存済みです。企業・メンバー設定 > 算定年度の管理で該当年度を登録してください（登録は管理者が行います）。登録後は保存済みデータの排出量も計算できる状態になります（この画面を再読み込みすると最新の算定年度が反映されます）。`,
     );
   }
   if (result.failures.length > 0) {

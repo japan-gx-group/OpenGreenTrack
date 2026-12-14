@@ -1,7 +1,11 @@
 'use client';
 
+// 企業情報の表示と編集。編集は管理者だけに出す（保存は RLS の organizations_update_own でも管理者に限られる）。
+
 import React, { useEffect, useState } from 'react';
 import { Card } from '@/components/ui/card';
+import { useCurrentUser } from '@/hooks/useCurrentUser';
+import { isAdmin } from '@/types/role';
 import { getOrganization, updateOrganization } from '../services/organizationService';
 import type { OrganizationInfo } from '../types';
 
@@ -26,6 +30,12 @@ const toFormData = (org: OrganizationInfo): CompanyInfoFormData => ({
 
 const monthLabel = (month: number | null): string => (month ? `${month}月` : '—');
 
+// 法人番号は IME で入れた全角数字（０〜９）も受け付けるため、検証の前に半角へ直す。
+// 変換するのは数字だけにする（データ入力の normalizeAmountInput と同じく NFKC は使わない。
+// 丸数字の ① などが数字として通ってしまうため）。
+const normalizeCorporateNumber = (value: string): string =>
+  value.replace(/[\uFF10-\uFF19]/g, (digit) => String.fromCharCode(digit.charCodeAt(0) - 0xfee0));
+
 export const CompanyInfo = ({
   showToast,
   onSaved,
@@ -33,6 +43,9 @@ export const CompanyInfo = ({
   showToast: (message: string, type: 'success' | 'error') => void;
   onSaved?: () => void;
 }) => {
+  const { profile } = useCurrentUser();
+  // 画面の出し分けだけに使う。権限の正しさは RLS で確かめている。
+  const canEdit = isAdmin(profile?.role);
   const [organization, setOrganization] = useState<OrganizationInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -90,13 +103,14 @@ export const CompanyInfo = ({
 
   const handleSave = async () => {
     if (!formData || !organization) return;
-    if (!validate(formData)) return;
+    const corporateNumber = normalizeCorporateNumber(formData.corporateNumber);
+    if (!validate({ ...formData, corporateNumber })) return;
 
     setSaving(true);
     try {
       const updated = await updateOrganization(organization.id, {
         name: formData.name,
-        corporateNumber: formData.corporateNumber,
+        corporateNumber,
         industrySector: formData.industrySector,
         address: formData.address,
         envManagerName: formData.envManagerName,
@@ -143,7 +157,9 @@ export const CompanyInfo = ({
     <Card className="flex flex-col gap-4">
       <div className="flex justify-between items-center">
         <h2 className="font-serif font-semibold text-lg text-text-heading flex items-center gap-2">企業情報</h2>
-        {!isEditing ? (
+        {!canEdit ? (
+          <span className="text-xs text-text-muted">管理者のみ変更できます</span>
+        ) : !isEditing ? (
           <button type="button" onClick={startEditing} className="gt-btn text-xs">
             編集
           </button>
