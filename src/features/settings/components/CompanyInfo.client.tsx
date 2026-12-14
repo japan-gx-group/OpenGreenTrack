@@ -30,6 +30,12 @@ const toFormData = (org: OrganizationInfo): CompanyInfoFormData => ({
 
 const monthLabel = (month: number | null): string => (month ? `${month}月` : '—');
 
+// 法人番号は IME で入れた全角数字（０〜９）も受け付けるため、検証の前に半角へ直す。
+// 変換するのは数字だけにする（データ入力の normalizeAmountInput と同じく NFKC は使わない。
+// 丸数字の ① などが数字として通ってしまうため）。
+const normalizeCorporateNumber = (value: string): string =>
+  value.replace(/[\uFF10-\uFF19]/g, (digit) => String.fromCharCode(digit.charCodeAt(0) - 0xfee0));
+
 export const CompanyInfo = ({
   showToast,
   onSaved,
@@ -97,13 +103,14 @@ export const CompanyInfo = ({
 
   const handleSave = async () => {
     if (!formData || !organization) return;
-    if (!validate(formData)) return;
+    const corporateNumber = normalizeCorporateNumber(formData.corporateNumber);
+    if (!validate({ ...formData, corporateNumber })) return;
 
     setSaving(true);
     try {
       const updated = await updateOrganization(organization.id, {
         name: formData.name,
-        corporateNumber: formData.corporateNumber,
+        corporateNumber,
         industrySector: formData.industrySector,
         address: formData.address,
         envManagerName: formData.envManagerName,

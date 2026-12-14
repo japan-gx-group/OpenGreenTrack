@@ -10,7 +10,7 @@ import { LocationFormModal } from '../LocationFormModal.client';
 describe('LocationFormModal ラベルの関連付け', () => {
   afterEach(() => { document.body.innerHTML = ''; });
 
-  it('拠点名称・地域区分・拠点種別・管理責任者名・稼働状況のラベルが htmlFor で対応する入力欄を指す', () => {
+  it('拠点名称・地域区分・拠点種別・担当者名・稼働状況のラベルが htmlFor で対応する入力欄を指す', () => {
     const form = {
       isModalOpen: true, editingLocationId: null,
       values: { name: '', region: 'Kanto', type: 'office', person: '', status: 'active' },
@@ -22,7 +22,7 @@ describe('LocationFormModal ラベルの関連付け', () => {
 
     const labels = Array.from(container.querySelectorAll('label'));
     expect(labels.map((label) => label.textContent?.replace(/\*/g, '').trim())).toEqual([
-      '拠点名称', '地域区分', '拠点種別', '管理責任者名', '稼働状況',
+      '拠点名称', '地域区分', '拠点種別', '担当者名', '稼働状況',
     ]);
     for (const label of labels) {
       const name = label.textContent?.replace(/\*/g, '').trim();
@@ -33,6 +33,28 @@ describe('LocationFormModal ラベルの関連付け', () => {
         `ラベル「${name}」の参照先 #${label.htmlFor} が入力欄ではない`,
       ).toBe(true);
     }
+    unmount();
+  });
+});
+
+describe('LocationFormModal 保存中', () => {
+  afterEach(() => { document.body.innerHTML = ''; });
+
+  // 保存中に閉じると、保存に失敗したときに入力を失う。続けて押すと二重に登録される。
+  it('保存中は「キャンセル」と「保存」を押せない', () => {
+    const form = {
+      isModalOpen: true, editingLocationId: null,
+      values: { name: '拠点', region: 'Kanto', type: 'office', person: '', status: 'active' },
+      setValues: vi.fn(), isSaving: true, openAdd: vi.fn(), openEdit: vi.fn(), close: vi.fn(), submit: vi.fn(),
+    } as unknown as LocationFormController;
+    const { container, unmount } = render(
+      <LocationFormModal form={form} returnFocusRef={{ current: null }} />,
+    );
+
+    const button = (text: string) =>
+      Array.from(container.querySelectorAll('button')).find((element) => element.textContent?.trim() === text);
+    expect(button('キャンセル')?.disabled).toBe(true);
+    expect(button('保存')?.disabled).toBe(true);
     unmount();
   });
 });

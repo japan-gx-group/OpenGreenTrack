@@ -39,18 +39,18 @@ OpenGreenTrack は **Next.js（App Router）+ Supabase** で構成します。
 
 ## Supabase の責務
 
-- **Database（Postgres）**: スキーマは `supabase/migrations/*.sql` で管理する（**DDL のみ**。v1.0 初期スキーマは `schema` / `rls` / `rpc` / `storage` の 4 ファイルで、データは一切置かない — `AGENTS.md` R12。唯一の例外が `storage` の `storage.buckets` への `insert`（バケットはインフラ設定のため））。データは `supabase/seeds/` で管理する（`production/` = 本番でも投入する公式排出係数マスタ、`demo/` = デモ・テスト用データ）。テーブル設計の説明は `docs/database-design.md` を参照
+- **Database（Postgres）**: スキーマは `supabase/migrations/*.sql` で管理する（**DDL のみ**。v1.0 初期スキーマは `schema` / `rls` / `rpc` / `storage` の 4 ファイルで、データは一切置かない — `AGENTS.md` R12。例外は `storage.buckets` への `insert` / `update` だけで、`storage` と `activity_evidence`（`import-files` に WebP を足す）の 2 本が当たる（バケットはインフラ設定のため））。データは `supabase/seeds/` で管理する（`production/` = 本番でも投入する公式排出係数マスタ、`demo/` = デモ・テスト用データ）。テーブル設計の説明は `docs/database-design.md` を参照
 - **Auth**: メール+パスワード等でログイン。ユーザーは必ずいずれかの組織（organization）に属する
 - **RLS（Row Level Security）**: すべてのテーブルで有効化する
-- **Storage**: IDEA データベースの Excel（数十MB）の一時置き場として `upload-quarantine` バケットを使う。ブラウザは `POST /api/idea-imports/upload-url`（`service_role`）が発行した署名付き URL でのみ書き込め、サーバがパスを検証してから取得・解析し、取込の完了・失敗のいずれでも削除する（原本は保存しない。ブラウザからの直接 select / delete ポリシーは置かない）。`import-files` バケットは現在使っておらず、取込原本の保存を導入するときの受け皿として定義だけを `20260831000003_storage.sql` に残している
+- **Storage**: IDEA データベースの Excel（数十MB）の一時置き場として `upload-quarantine` バケットを使う。ブラウザは `POST /api/idea-imports/upload-url`（`service_role`）が発行した署名付き URL でのみ書き込め、サーバがパスを検証してから取得・解析し、取込の完了・失敗のいずれでも削除する（原本は保存しない。ブラウザからの直接 select / delete ポリシーは置かない）。`import-files` バケットには、活動量の帳票（請求書など）を `{organizationId}/activity-evidence/{id}.{拡張子}` に置く（`20261026120000_activity_evidence.sql`。PDF・PNG・JPEG・WebP、10MB まで）。帳票も同じく、`POST /api/activity-evidence/upload-url` が発行した署名付き URL で `upload-quarantine` に上げ、`POST /api/activity-evidence` が中身（先頭のバイト・大きさ）を確かめてから置き直す。読み出しは `import_files_select_own_organization` で自組織のフォルダに限った署名付き URL で行う。帳票のフォルダはブラウザから直接消せない（`import_files_delete_own_organization` から外す。削除は `DELETE /api/activity-evidence/[id]` だけ）
 
 ## RLS の考え方（マルチテナントの肝）
 
 OpenGreenTrack は複数企業（organization）が同居するマルチテナント型です。
 「A社のユーザーにはA社のデータしか見えない」を、アプリのコードではなく **DBのRLSポリシーで強制** します。
 
-- ほぼ全テーブルが `organization_id` 列を持つ
-- ポリシー例（イメージ）: `organization_id = (ログイン中ユーザーの所属組織id)` の行のみ SELECT/INSERT/UPDATE/DELETE を許可
+- 組織別テーブルは `organizationId` 列で所属を表し、`organizations` 自体は `id` を使う。公式排出係数（組織IDがNULL）は全組織共通の読み取り専用マスタ
+- 通常の組織別テーブルのポリシー例（操作ごとのGRANT・管理者制限は別途適用）: `"organizationId" = (ログイン中ユーザーの所属組織id)` の行のみ SELECT/INSERT/UPDATE/DELETE を許可
 - こうしておくと、フロントのコードにバグがあっても他社のデータは**DBが返さない**
 
 ## 環境変数
@@ -114,10 +114,17 @@ AI を使う機能が守ること:
 
 - 用途を登録し、`generateStructured` だけを使う。機能の Route Handler でログインと組織を確かめ、`getCurrentProfile()` の結果を `profile` に渡す。
 - 送る前に、共通の確認ダイアログ（`src/features/ai/components/AiSendConfirmDialog.client.tsx`）で送り先と送る内容を見せる。
-- 送るのは必要なものだけにする。利用者が入力した文は `instructions` に混ぜず、`input` の `text` として渡す。ファイルは保存しない。
+- 送るのは必要なものだけにする。利用者が入力した文は `instructions` に混ぜず、`input` の `text` として渡す。送るためだけにファイルを保存しない（記録の根拠として残すファイルは、その機能の保存の流れで保存してから読む。例: 請求書の読取りは帳票として保存した請求書を読む）。
 - 出力の形を決め、`validate` で値の範囲まで確かめる（範囲の指定は JSON スキーマに書かない）。
 - AI の出力はそのまま確定データにしない。画面で「候補」として見せ、保存は人が行う。出力は文字として表示する（HTML として解釈しない）。
 - テストでは鍵らしい文字列を書かない（CI の Secret Scan に当たる）。ダミーの鍵は `'x'.repeat(24)` のように作る。
+
+登録済みの用途（`purposes.ts`）:
+
+| 用途 | 機能 | 送るもの | 1 分 / 24 時間 |
+|---|---|---|---|
+| `invoice_reading` | 請求書の読取り（データ入力。`src/features/invoice-reading/`） | 請求書の PDF・画像（保存済みの帳票） | 10 / 200 回 |
+| `invoice_factor_matching` | 請求書の排出係数の判定（同上） | 読み取った事業者名・料金メニュー・燃料の名称と、排出係数の候補（公表値）の文字 | 10 / 200 回 |
 
 ## Supabaseクライアントの使い分け（`src/lib/supabase/`）
 
