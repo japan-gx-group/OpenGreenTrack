@@ -219,7 +219,7 @@ erDiagram
 | `/data-input` | データ入力 | `activity_records`、`emission_factors`、`idea_factors` |
 | `/scope-analysis` | Scope 分析 | `scope3_category_methods`、`scope3_category_emissions`、`emission_results`、`supplier_emissions`、`dashboard_aggregates`（Scope 別構成・Scope 2 基準別） |
 | `/factors` | 排出係数管理 | `emission_factors`、`idea_imports` |
-| `/locations` `/locations/[locationId]` | 拠点管理 | `locations` |
+| `/locations` `/locations/[locationId]` | 拠点管理 | `locations`、`activity_records`・`emission_results`（拠点詳細の集計、削除前の影響確認とガード）、`fiscal_years`（拠点詳細の年度期間、削除後に集計を再計算する年度の特定） |
 | `/reports` `/reports/print` | レポート | 集計 RPC、`system_audit_logs`（履歴） |
 | `/settings/company` `/settings/account` | 設定 | `organizations`、`profiles`、`fiscal_years`、`invites` |
 | `/login` `/signup` `/forgot-password` `/reset-password` `/invite/[token]` | 認証 | Supabase Auth、`invites` |
@@ -407,6 +407,39 @@ IDEA データベースは、「IDEAの版と算定年度」カードで**会計
 
 `locations` テーブルの `scopes` / `prefecture` / `address` / `isAggregationTarget` / `managerUserId` 列はアプリから読み書きしない（画面・CSV・算定のどこにも効かないため型からも外している。列は据え置き）。
 
+#### 4.5.1 拠点詳細
+
+`/locations/[locationId]`。拠点一覧の行または拠点名のリンクから開く（Cmd / Ctrl / Shift を押しながらのクリックでは、今のタブを動かさず別のタブ・ウィンドウで開く）。`locationId` は拠点の ID（uuid）。年度は URL に持たず、ヘッダーの年度セレクタ（選択中の会計年度）に追従する。選んだ年度は保存しないため、別のタブで開いたときや URL を共有したときは最新年度（§1.2 の既定選択）で表示される。
+
+見出しは拠点名（拠点を読み込む前・拠点が見つからない・取得に失敗したときは「拠点詳細」）。その下に「拠点一覧へ戻る」と、種別・地域・稼働状況のバッジを出す。その下に、**選択中の年度 × この拠点**の排出量を次の 3 つで表示する。
+
+| 項目 | 内容 |
+|---|---|
+| Scope 別サマリー | Scope 1・Scope 2・Scope 3・合計（t-CO2e）のカード。Scope 3 のカードは、この拠点の Scope 3 の排出量が 0 より大きいときだけ出す |
+| 月別排出量推移 | 年度の開始日（`fiscal_years.startDate`）の月から 12 か月の、Scope 別の積み上げ棒グラフ。Scope 3 の系列・凡例は、Scope 3 のカードと同じ条件のときだけ出す |
+| カテゴリ別内訳 | 活動量のカテゴリ（`energyType`。§3.2）ごとの活動量（単位ごとの合計）・排出量・構成比（この拠点の合計排出量に対する割合）。排出量の多い順（同じ値ならカテゴリ名順）。算定前の活動量も排出量 0 として表示する |
+
+排出量の数値の表示規則は [`coverage-and-limitations.md`](./coverage-and-limitations.md) §8。
+
+集計の対象は、この拠点の `activity_records` のうち `periodStart` が年度の期間内にあるものと、それに紐づく `emission_results`（年度の期間は `fiscal_years` から求める）。
+
+拠点詳細の Scope 3 は、この拠点の活動量に紐づく Scope 3 の算定結果を単純に合計した値で、§4.3.3 の方式（direct / calculated）は適用しない。direct 方式の登録値（`scope3_category_emissions`）は含まず、direct を選んだカテゴリの積上げ結果は含む。そのため、全拠点の値を足しても組織全体の Scope 3（§4.1）とは一致しないことがある。Scope 3 を表示しているときは、月別排出量推移の下にこの旨を注記する。
+
+状態ごとの表示は次のとおり（上の行ほど優先）。
+
+| 条件 | 表示 |
+|---|---|
+| `locationId` が uuid の形でない・拠点が存在しない・他組織の拠点（RLS で見えない） | 「拠点が見つかりません」と「拠点一覧へ戻る」。uuid の形でないときは問い合わせをしない |
+| 年度の取得に失敗 | 「年度を取得できませんでした。…」と「再試行」 |
+| 算定年度が 1 件も無い | 「算定年度が登録されていません。…」と「企業設定へ」 |
+| 集計データの取得に失敗 | エラーメッセージ（直前に表示していたデータは消す） |
+| 表示できる直前のデータが無い状態での読み込み中（初回、または取得に失敗した後の取り直し） | 「拠点別データを読み込んでいます...」 |
+| 選択中の年度に、この拠点の活動量が 1 件も無い | 「{年度}年度の活動量データはまだ登録されていません」 |
+
+拠点そのものの取得に失敗したときは、上部にエラーメッセージを出す。このときバッジは出ないが、年度別の表示は上の表どおり続ける。
+
+年度の切り替え中と「最新データに更新」での取り直し中は、直前のデータがあればそれを表示したまま、更新中であることを示す。
+
 ### 4.6 レポート
 
 | 形式 | 生成方法 |
@@ -477,7 +510,7 @@ Scope 1・2 は選択拠点、Scope 3 は組織全体という集計範囲の違
 | 算定年度の追加・削除 | ○ | 見るだけ | 見るだけ | Server Action の `requireAdmin`（service_role で書くため RLS は効かない） |
 | メンバーの招待・招待の取り消し・招待中の一覧 | ○ | × | × | RLS（`invites_*_admin`）＋ Server Action の `requireAdmin` |
 | メンバーの削除・ロールの変更 | ○ | × | × | Server Action の `requireAdmin` ＋ RPC `change_member_role` ＋ トリガー |
-| データ入力（請求書の AI 読取り・帳票の添付と削除を含む）・算定の実行・拠点と排出係数の追加・編集・CSV インポート・IDEA の取込・削減目標・Scope 3 の入力方式 | ○ | ○ | 見るだけ | 組織スコープの RLS / Route Handler の組織チェック。閲覧者は画面で操作を出さないだけで、DB とアプリ層での強制は別に入れる |
+| データ入力（請求書の AI 読取り・帳票の添付と削除を含む）・算定の実行・拠点と排出係数の追加・編集・CSV インポート・IDEA の取込・削減目標・Scope 3 の入力方式 | ○ | ○ | 見るだけ | 組織スコープの RLS / Route Handler の組織チェック。閲覧者の書き込みは、画面で操作を出さないほか、DB（RLS と RPC）と `service_role` 経路の Route Handler（`requireWrite`）でも止める |
 | レポートの出力・CSV エクスポート・帳票を開く | ○ | ○ | ○ | 組織スコープの RLS |
 
 - 閲覧者には、ログイン後の全画面の上部に「内容を見ることはできますが、編集はできません」の案内を出す（`src/components/layout/ReadOnlyNotice.client.tsx`）。書き込みの操作は各画面が `useReadOnly()` で隠す。
@@ -534,6 +567,7 @@ AI を使う機能で使う提供元とモデル。企業・メンバー設定�
 | V-LOC-002 | `managerName` 100 文字以内 | 担当者は100文字以内で入力してください |
 | V-LOC-004 | 削除時、**未算定の `ActivityRecord`（`isCalculated = false`）が 1 件でも残る拠点は削除不可** | 未処理の入力データがあるため削除できません |
 | V-LOC-005 | Scope 3 積上げレコード（`energyType='scope3_activity'`）を持つ拠点は削除不可。明細の移動または削除を案内する | — |
+| V-LOC-006 | CSV 取込は最大 1,000 データ行。ヘッダー・空行を除き、記入例・不正な行も上限に含める。超過時はプレビュー前に拒否する | 拠点CSVは最大1,000行まで取り込めます。ファイルを分割してください。 |
 
 > V-LOC-005 の理由: `emission_results` が `locationId` を CASCADE 参照しており、拠点削除で積上げ算定結果が黙って消えるため。
 
@@ -628,10 +662,10 @@ AI を使う機能で使う提供元とモデル。企業・メンバー設定�
 | POST | `/api/account/delete` | アカウント削除 |
 | GET | `/api/ai/status` | AI の設定の状態（方式・提供元・設定済みか・選択中のモデル・管理者か）。全メンバー。API キーは返さない |
 | GET | `/api/ai/models` | 使えるモデルの一覧（提供元のモデル一覧 API を絞り込んだもの）。管理者だけ。組織ごとに 1 分 10 回まで |
-| POST | `/api/activity-evidence/upload-url` | 活動量の帳票の署名付きアップロード URL の発行（`upload-quarantine` の自組織フォルダ。組織あたり 10 分に 40 回まで、超過は 429）。全メンバー |
-| POST | `/api/activity-evidence` | 帳票の保存（上げたファイルの中身を確かめて `import-files` に置き直し、帳票の行を作る。同じアップロードの保存が 2 回届いても帳票は 1 件）。全メンバー |
-| DELETE | `/api/activity-evidence/[id]` | 帳票の削除（どの記録にも紐づいていないものだけ。Storage のファイルも消す）。全メンバー |
-| POST | `/api/ai/invoice-reading` | 請求書の AI 読取り（§4.2.4）。JSON の `evidenceFileId`（先に `/api/activity-evidence` で保存した帳票の ID。4MB まで）。ログイン中の人のセッションで帳票の行とファイルを読む（自組織の帳票に限る）。全メンバー |
+| POST | `/api/activity-evidence/upload-url` | 活動量の帳票の署名付きアップロード URL の発行（`upload-quarantine` の自組織フォルダ。組織あたり 10 分に 40 回まで、超過は 429）。管理者・メンバー（閲覧者は 403） |
+| POST | `/api/activity-evidence` | 帳票の保存（上げたファイルの中身を確かめて `import-files` に置き直し、帳票の行を作る。同じアップロードの保存が 2 回届いても帳票は 1 件）。管理者・メンバー（閲覧者は 403） |
+| DELETE | `/api/activity-evidence/[id]` | 帳票の削除（どの記録にも紐づいていないものだけ。Storage のファイルも消す）。管理者・メンバー（閲覧者は 403） |
+| POST | `/api/ai/invoice-reading` | 請求書の AI 読取り（§4.2.4）。JSON の `evidenceFileId`（先に `/api/activity-evidence` で保存した帳票の ID。4MB まで）。ログイン中の人のセッションで帳票の行とファイルを読む（自組織の帳票に限る）。管理者・メンバー（閲覧者は 403） |
 | GET | `/api/health` | ヘルスチェック |
 | POST | `/api/csp-report` | CSP 違反レポートの受信 |
 | GET | `/auth/callback` | Supabase Auth のコールバック |
@@ -639,6 +673,17 @@ AI を使う機能で使う提供元とモデル。企業・メンバー設定�
 `/api/calculations`・`/api/calculations/provisional-recalculation`・`/api/calculations/factor-recalculation`・`/api/dashboard-aggregates/refresh`・`/api/idea-imports/upload-url`・`/api/idea-imports`・`/api/idea-imports/[id]`・`/api/account/delete` の 8 本は `service_role` で RLS を越えて読み書きするため、Route Handler 側でログイン済み・自組織であることを検証する。この組織チェックは RLS では効かず、ここでしか担保できない。`/api/idea-imports/upload-url` は自組織フォルダ（`${organizationId}/idea-imports/<uuid>.xlsx`）にだけ署名付き URL を発行し、`/api/idea-imports` は受け取ったパスがその形であることを検証してから Storage に触れる。`/api/health` も `service_role` を使うが `organizations` を 1 行読む疎通確認のみで、組織データは返さない。
 
 `/api/idea-imports/recovery` も `service_role` で書き込むため、上記と同じくログイン中プロフィールの組織であることを Route Handler 側で検証し、その組織の取込だけを回収する。`/api/idea-imports/fiscal-year-assignment` も同じく、ログイン中プロフィールの組織で RPC を呼び、年度・版がその組織のものであることを RPC が突き合わせる。
+
+閲覧者（`profiles.role = 'viewer'`）の書き込みは、`service_role` の経路では RLS が効かないため Route Handler で止める。データを書き換える次の 13 本は、`service_role` のクライアントを作る前に `src/lib/authz.ts` の `requireWrite()` を通し、閲覧者には 403（「閲覧者は閲覧のみ可能です。編集はできません」）を返す。プロフィールが無い利用者は 401 になり、DB の `current_user_can_edit()` と同じく書けない。
+
+- 算定: `POST /api/calculations`・`POST /api/calculations/provisional-recalculation`・`POST /api/calculations/factor-recalculation`・`POST /api/dashboard-aggregates/refresh`
+- IDEA の取込: `POST /api/idea-imports`・`POST /api/idea-imports/upload-url`・`POST /api/idea-imports/fiscal-year-assignment`・`DELETE /api/idea-imports/[id]`・`POST /api/idea-imports/recovery`
+- 帳票: `POST /api/activity-evidence`・`POST /api/activity-evidence/upload-url`・`DELETE /api/activity-evidence/[id]`
+- AI: `POST /api/ai/invoice-reading`（外部 API への送信と課金を伴う）
+
+読み取りだけの `GET /api/calculations/provisional-recalculation`・`GET /api/ai/status` は閲覧者も呼べる。管理者だけの操作（算定年度・メンバー管理・招待・AI の設定）は今までどおり `requireAdmin()` で守る。`/api/account/delete` は本人の退会のため、ロールを問わない。
+
+ブラウザから Supabase へ直接書く経路（拠点・活動量・排出係数の追加・編集・削除と CSV インポート、削減目標・Scope 3 の入力方式・帳票の紐づけ）は RLS が止める。RLS で止められた update / delete はエラーにならず 0 件で返り、insert / upsert は 42501 で失敗するため、各サービスは書き込みが通らなかったときに `src/lib/writePermission.ts` の `throwIfWriteForbidden()`（RPC `current_user_can_edit()`）で今も書けるかを確かめ、書けなければ同じ権限の文言を出す（「見つかりません」・標準係数の案内・成功したような表示にしない）。問い合わせは失敗したときだけで、成功した保存には増えない。
 
 ### 6.3 主要な RPC
 
@@ -752,6 +797,6 @@ IDEA データベース取込は、数十MBの Excel をブラウザから Supab
 | データ入力 | `activity_records`, `emission_factors`, `idea_factors` | 手動入力 / `POST /api/calculations` |
 | Scope 分析 | `scope3_category_methods`, `scope3_category_emissions`, `emission_results`, `supplier_emissions` | 方式切替、direct 値の upsert |
 | 排出係数管理 | `emission_factors`, `idea_imports`, `idea_factors` | カスタム係数 CRUD、係数 CSV 取込・書き出し、`POST /api/idea-imports` |
-| 拠点管理 | `locations` | 拠点 CRUD、CSV 取込・書き出し（削除は V-LOC-004 / V-LOC-005 のガードあり） |
+| 拠点管理 | `locations`, `activity_records`, `emission_results`, `fiscal_years` | 拠点 CRUD、CSV 取込・書き出し（削除は V-LOC-004 / V-LOC-005 のガードあり） |
 | レポート | 集計 RPC, `system_audit_logs` | クライアント生成（PDF 印刷ビュー / CSV） |
 | 設定 | `organizations`, `profiles`, `fiscal_years`, `invites` | 組織情報・算定年度・招待の管理 |

@@ -2,15 +2,14 @@
 // ブラウザは API にファイル本体を送らず、ここで発行した URL で upload-quarantine へ直接上げ、そのパスを
 // POST /api/activity-evidence に渡す（リクエストボディの上限があるホスティングでも 10MB の帳票を上げるため）。
 //
-// - 全メンバーが呼べる（データ入力は全員が使えるため）。発行先はログイン中の組織のフォルダに限る
+// - 閲覧者を除く全メンバーが呼べる（データ入力は閲覧者以外が使えるため。閲覧者は requireWrite で 403）。発行先はログイン中の組織のフォルダに限る
 // - upload-quarantine にはブラウザ向けのポリシーが無い。URL は service_role が発行するので、この Route Handler の
 //   認証が唯一のガード
 // - ファイル名・大きさの申告値で先に弾く。中身は POST /api/activity-evidence で改めて確かめる
 // - 発行の回数を組織ごとに抑え、ついでに取り残された古い一時ファイルを応答の後に消す
 
 import { NextResponse, after } from 'next/server';
-import { getCurrentProfile } from '@/lib/currentProfile';
-import { SIGNED_OUT_MESSAGE } from '@/lib/authz';
+import { requireWrite } from '@/lib/authz';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getRequestLogger } from '@/lib/logging/requestLogger';
 import {
@@ -26,10 +25,11 @@ export const runtime = 'nodejs';
 
 export const POST = async (request: Request) => {
   const log = await getRequestLogger();
-  const profile = await getCurrentProfile();
-  if (!profile) {
-    return NextResponse.json({ error: SIGNED_OUT_MESSAGE }, { status: 401 });
+  const check = await requireWrite();
+  if (!check.ok) {
+    return NextResponse.json({ error: check.error }, { status: check.status });
   }
+  const { profile } = check;
 
   const body: unknown = await request.json().catch(() => null);
   const { fileName, fileSize } = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;

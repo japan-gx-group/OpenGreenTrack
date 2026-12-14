@@ -85,6 +85,26 @@ describe('isValidReductionPercentInput / parseReductionPercentInput', () => {
     expect(isValidReductionPercentInput('.5')).toBe(false);
     expect(isValidReductionPercentInput('5.')).toBe(false);
   });
+
+  it('全角数字・全角小数点（IME 入力）の削減率を入れたとき、有効として扱う', () => {
+    expect(isValidReductionPercentInput('１０')).toBe(true);
+    expect(isValidReductionPercentInput('１２．５')).toBe(true);
+  });
+
+  it('全角数字・全角小数点の削減率を保存用に変換するとき、半角の数値にする', () => {
+    expect(parseReductionPercentInput('１０')).toBe(10);
+    expect(parseReductionPercentInput('１２．５')).toBe(12.5);
+  });
+
+  it('全角数字で入れても 100 超・小数3桁以上のときは、半角と同じく無効にする', () => {
+    expect(isValidReductionPercentInput('１０１')).toBe(false);
+    expect(isValidReductionPercentInput('４６．２５５')).toBe(false);
+  });
+
+  it('カンマを含む削減率は、小数点の打ち間違い（「1,5」が 15% になる）を防ぐため無効にする', () => {
+    expect(isValidReductionPercentInput('1,5')).toBe(false);
+    expect(isValidReductionPercentInput('１，５')).toBe(false);
+  });
 });
 
 describe('getCurrentFiscalYearStartYear / getTargetFiscalYearStartYear', () => {
