@@ -262,3 +262,25 @@ describe('Scope3MethodPanel 直接入力値モーダルの排出量欄', () => {
     expect(onSaveDirect).toHaveBeenCalledWith(1, 1250.5, '');
   });
 });
+
+// 排出量の単位は、ほかの画面・機能仕様（表示単位は t-CO2e 固定）と同じ「t-CO2e」で出す（下付きの ₂ は使わない）。
+describe('Scope3MethodPanel の単位の表記', () => {
+  it('一覧を表示したとき、排出量の列見出しの単位を「t-CO2e」と表示する', () => {
+    const result = renderPanel();
+    mounted = result;
+
+    const headers = Array.from(result.container.querySelectorAll('thead th'), (th) => th.textContent?.trim());
+    expect(headers).toEqual(
+      expect.arrayContaining(['直接入力値 (t-CO2e)', '積上げ算定値 (t-CO2e)', '採用値 (t-CO2e)']),
+    );
+  });
+
+  it('直接入力値のモーダルを開いたとき、排出量の欄の見出しの単位を「t-CO2e」と表示する', () => {
+    const result = renderPanel();
+    mounted = result;
+
+    const input = openModal(result.container);
+
+    expect(input.closest('label')?.querySelector('span')?.textContent).toBe('排出量（t-CO2e）');
+  });
+});
