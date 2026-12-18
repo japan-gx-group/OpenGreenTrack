@@ -1159,6 +1159,107 @@ describe('ActivityEntryForm', () => {
     expect(onDelete).toHaveBeenCalledTimes(1);
   });
 
+  // 1回目で入った確認状態は、5秒たつ・ボタンからフォーカスが外れる・2回目を押す、のいずれかで解除する。
+  // 残ったままだと、しばらくしてから1回押すだけで確認なしに削除されてしまう。
+  describe('削除の確認状態の解除', () => {
+    const CONFIRM_LABEL = 'もう一度押すと削除します';
+    const IDLE_LABEL = 'この履歴を削除';
+
+    const renderEditForm = async (overrides: Partial<ActivityEntryFormProps> = {}) => {
+      const onDelete = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+      const rendered = renderForm({
+        mode: 'edit',
+        initialValues: editScope12(),
+        onCancel: vi.fn(),
+        onDelete,
+        ...overrides,
+      });
+      await flush();
+      return { ...rendered, onDelete, deleteButton: findButton(rendered.container, IDLE_LABEL) };
+    };
+
+    beforeEach(() => {
+      useSearchTimers();
+    });
+
+    it('1回押してから5秒たったとき、表示を「この履歴を削除」に戻す', async () => {
+      const { deleteButton } = await renderEditForm();
+
+      click(deleteButton);
+      act(() => {
+        vi.advanceTimersByTime(4999);
+      });
+      expect(deleteButton.textContent?.trim()).toBe(CONFIRM_LABEL);
+
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(deleteButton.textContent?.trim()).toBe(IDLE_LABEL);
+    });
+
+    it('5秒たって戻ったあとに1回押したとき、削除せずに確認表示にする', async () => {
+      const { deleteButton, onDelete } = await renderEditForm();
+
+      click(deleteButton);
+      act(() => {
+        vi.advanceTimersByTime(5000);
+      });
+      click(deleteButton);
+
+      expect(onDelete).not.toHaveBeenCalled();
+      expect(deleteButton.textContent?.trim()).toBe(CONFIRM_LABEL);
+    });
+
+    it('確認表示の削除ボタンからフォーカスが外れたとき、表示を「この履歴を削除」に戻す', async () => {
+      const { deleteButton } = await renderEditForm();
+
+      focusElement(deleteButton);
+      click(deleteButton);
+      act(() => {
+        deleteButton.blur();
+      });
+
+      expect(deleteButton.textContent?.trim()).toBe(IDLE_LABEL);
+    });
+
+    it('5秒たつ前にモーダルを閉じたとき、解除のタイマーを残さない', async () => {
+      const { deleteButton } = await renderEditForm();
+      const timersBeforeConfirm = vi.getTimerCount();
+
+      click(deleteButton);
+      expect(vi.getTimerCount()).toBe(timersBeforeConfirm + 1);
+      // モーダルを閉じると ActivityRecordEditModal が null を返し、フォームはアンマウントされる。
+      mounted?.unmount();
+      mounted = null;
+
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('2回目を押して削除に進んだとき、解除のタイマーを止める', async () => {
+      const { deleteButton } = await renderEditForm();
+      const timersBeforeConfirm = vi.getTimerCount();
+
+      click(deleteButton);
+      expect(vi.getTimerCount()).toBe(timersBeforeConfirm + 1);
+      click(deleteButton);
+
+      expect(vi.getTimerCount()).toBe(timersBeforeConfirm);
+    });
+
+    it('2回目を押した削除が失敗したとき、表示を「この履歴を削除」に戻す', async () => {
+      const { deleteButton, rerender } = await renderEditForm();
+
+      click(deleteButton);
+      click(deleteButton);
+      // 親（useActivityRecordEditor）は削除中に isDeleting を立て、失敗してもモーダルを開いたまま isDeleting を戻す。
+      rerender({ isDeleting: true });
+      expect(deleteButton.textContent?.trim()).toBe('削除中...');
+      rerender({ isDeleting: false });
+
+      expect(deleteButton.textContent?.trim()).toBe(IDLE_LABEL);
+    });
+  });
+
   it('編集（拠点が稼働中・一時停止でなくなった記録）: 案内を出して拠点と保存を止め、係数判定は先頭拠点で行う', async () => {
     const { container, onSave } = renderForm({
       mode: 'edit',
