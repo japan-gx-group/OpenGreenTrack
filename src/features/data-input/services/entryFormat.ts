@@ -207,7 +207,7 @@ export const buildPreviewRows = (args: {
     { label: '拠点名', value: args.locationName ?? '—' },
     { label: 'カテゴリ', value: entryCategoryLabel(args.category) },
     {
-      label: '対象期間',
+      label: '対象年月',
       value:
         toMonthlyPeriodLabel(args.period.start, args.period.end) ??
         `${args.period.start} ～ ${args.period.end}`,

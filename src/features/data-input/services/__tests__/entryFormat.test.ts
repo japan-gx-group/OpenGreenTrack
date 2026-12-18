@@ -208,7 +208,7 @@ describe('buildPreviewRows', () => {
     expect(rows.map((row) => row.label)).toEqual([
       '拠点名',
       'カテゴリ',
-      '対象期間',
+      '対象年月',
       '活動量',
       '係数の参照方式',
       '適用係数',
