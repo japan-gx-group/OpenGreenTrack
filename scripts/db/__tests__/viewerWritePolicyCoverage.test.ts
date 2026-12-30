@@ -12,18 +12,29 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 // restrictive ポリシーを付けない書き込み。閲覧者にも書かせるか、別の条件で絞っているものだけを足す。
-const exceptions: Record<string, string> = {
-  'profiles update': '自分の氏名・電話の更新は閲覧者にも許す',
-  'system_audit_logs insert': 'レポート出力の記録は閲覧者にも許す',
-  'organizations update': 'current_user_is_admin() で管理者に限定している',
-  'invites insert': 'current_user_is_admin() で管理者に限定している',
-  'invites delete': 'current_user_is_admin() で管理者に限定している',
+// 同じテーブルに後から足したポリシーまで対象外にしないよう、「テーブル コマンド ポリシー名」で書く。
+// adminOnly を付けたものは、管理者に限定する条件が残っていることも確かめる。
+const exceptions: Record<string, { reason: string; adminOnly?: true }> = {
+  'profiles update profiles_update_own_profile': { reason: '自分の氏名・電話の更新は閲覧者にも許す' },
+  'system_audit_logs insert system_audit_logs_insert_own_organization': {
+    reason: 'レポート出力の記録は閲覧者にも許す',
+  },
+  'organizations update organizations_update_own': {
+    reason: 'current_user_is_admin() で管理者に限定している', adminOnly: true,
+  },
+  'invites insert invites_insert_own_organization_admin': {
+    reason: 'current_user_is_admin() で管理者に限定している', adminOnly: true,
+  },
+  'invites delete invites_delete_own_organization_admin': {
+    reason: 'current_user_is_admin() で管理者に限定している', adminOnly: true,
+  },
 };
 
 const commands = ['insert', 'update', 'delete'] as const;
 type Command = (typeof commands)[number];
 
 interface Policy {
+  name: string;
   table: string;
   command: string;
   restrictive: boolean;
@@ -80,7 +91,8 @@ const replay = (migrations: string[]): Policy[] => {
     if (!head) throw new Error(`ポリシー定義を読み取れません: ${statement}`);
     const [, action, name, rawTable] = head;
     const table = tableName(rawTable);
-    const key = `${table} ${name.replace(/"/g, '')}`;
+    const policyName = name.replace(/"/g, '');
+    const key = `${table} ${policyName}`;
     // ポリシー名に含まれる to や for を句と取り違えないよう、ヘッダーより後ろだけを読む
     const rest = statement.slice(head[0].length);
     const renamed = rest.match(/^ rename to ("[^"]+"|\w+)/i)?.[1].replace(/"/g, '');
@@ -90,6 +102,7 @@ const replay = (migrations: string[]): Policy[] => {
       policies.delete(key);
     } else if (action.toLowerCase() === 'create') {
       policies.set(key, {
+        name: policyName,
         table,
         command: rest.match(/ for (all|select|insert|update|delete)\b/i)?.[1].toLowerCase() ?? 'all',
         restrictive: / as restrictive\b/i.test(rest),
@@ -103,6 +116,7 @@ const replay = (migrations: string[]): Policy[] => {
       if (renamed) policies.delete(key);
       policies.set(renamed ? `${table} ${renamed}` : key, {
         ...current,
+        name: renamed ?? current.name,
         roles: roles ?? current.roles,
         using: using ?? current.using,
         withCheck: withCheck ?? current.withCheck,
@@ -145,30 +159,53 @@ const guards = (policy: Policy, command: Command, bucket: string | undefined): b
   return command === 'delete' || withCheck === undefined || isEditorCondition(withCheck, bucket);
 };
 
-// restrictive ポリシーが足りない書き込みを「テーブル コマンド」で返す
-const unguardedWrites = (migrations: string[]): string[] => {
+// 書き込みのときに評価される条件。with check を省いたポリシーは、using が新しい行にも適用される
+const writeConditions = (policy: Policy, command: Command): (string | undefined)[] => [
+  ...(command === 'insert' ? [] : [policy.using]),
+  ...(command === 'delete' ? [] : [policy.withCheck ?? policy.using]),
+];
+
+const isAdminCondition = (condition: string | undefined): boolean => condition !== undefined
+  && /^(?:id|"organizationId") = \(select (?:public\.)?current_user_organization_id\(\)\) and \(select (?:public\.)?current_user_is_admin\(\)\)$/i
+    .test(condition);
+
+interface Write {
+  policy: Policy;
+  command: Command;
+}
+
+const exceptionKey = ({ policy, command }: Write): string => `${policy.table} ${command} ${policy.name}`;
+
+const isExcepted = (write: Write): boolean => {
+  const key = exceptionKey(write);
+  if (!Object.hasOwn(exceptions, key)) return false;
+  return !exceptions[key].adminOnly || writeConditions(write.policy, write.command).every(isAdminCondition);
+};
+
+// restrictive ポリシーが足りない書き込みを、ポリシーとコマンドの組で返す
+const findUnguarded = (migrations: string[]): Write[] => {
   const policies = replay(migrations).filter(appliesToAuthenticated);
   const restrictive = policies.filter(policy => policy.restrictive);
-  const missing = new Set<string>();
+  const missing: Write[] = [];
 
   for (const policy of policies.filter(p => !p.restrictive)) {
     for (const command of commands.filter(c => coversCommand(policy, c))) {
       const conditions = policy.table === 'storage.objects'
-        ? [
-          ...(command === 'insert' ? [] : [policy.using]),
-          ...(command === 'delete' ? [] : [policy.withCheck ?? policy.using]),
-        ]
+        ? writeConditions(policy, command)
         : [undefined];
       const guarded = conditions.every(condition => restrictive.some(candidate => (
         candidate.table === policy.table
         && coversCommand(candidate, command)
         && guards(candidate, command, bucketOf(condition))
       )));
-      if (!guarded) missing.add(`${policy.table} ${command}`);
+      if (!guarded) missing.push({ policy, command });
     }
   }
-  return [...missing].sort();
+  return missing;
 };
+
+const unguardedWrites = (migrations: string[]): string[] =>
+  [...new Set(findUnguarded(migrations).map(({ policy, command }) => `${policy.table} ${command}`))].sort();
 
 const migrationsDir = path.join(process.cwd(), 'supabase/migrations');
 const migrations = readdirSync(migrationsDir)
@@ -177,14 +214,31 @@ const migrations = readdirSync(migrationsDir)
   .map(name => readFileSync(path.join(migrationsDir, name), 'utf8'));
 
 describe('閲覧者の書き込みを止める restrictive ポリシー', () => {
-  const unguarded = unguardedWrites(migrations);
+  const violations = (extra: string[] = []): string[] =>
+    findUnguarded([...migrations, ...extra]).filter(write => !isExcepted(write)).map(exceptionKey);
 
   it('例外の一覧にない書き込みポリシーには、すべて restrictive ポリシーがある', () => {
-    expect(unguarded.filter(write => !(write in exceptions))).toEqual([]);
+    expect(violations()).toEqual([]);
   });
 
   it('例外の一覧に、不要になった項目が残っていない', () => {
-    expect(Object.keys(exceptions).filter(write => !unguarded.includes(write))).toEqual([]);
+    const unguarded = findUnguarded(migrations).map(exceptionKey);
+    expect(Object.keys(exceptions).filter(key => !unguarded.includes(key))).toEqual([]);
+  });
+
+  it('例外のあるテーブルでも、別の書き込みポリシーを足したら検出する', () => {
+    expect(violations([
+      'create policy "invites_insert_members" on invites for insert to authenticated with check (true);',
+    ])).toEqual(['invites insert invites_insert_members']);
+  });
+
+  it.each([
+    'using (id = (select current_user_organization_id()))',
+    'with check (id = (select current_user_organization_id()))',
+    'using (id = (select current_user_organization_id()) and (select current_user_is_admin()) or true)',
+  ])('管理者に限定する条件を外したら、例外にあっても検出する: %s', (body) => {
+    expect(violations([`alter policy "organizations_update_own" on organizations ${body};`]))
+      .toEqual(['organizations update organizations_update_own']);
   });
 });
 
