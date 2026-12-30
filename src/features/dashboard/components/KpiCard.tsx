@@ -4,6 +4,7 @@
 import type { ReactNode } from 'react';
 import clsx from 'clsx';
 import { Sparkline } from './Sparkline.client';
+import { YEAR_OVER_YEAR_DIRECTION_LABEL } from './yearOverYearDirection';
 
 export type KpiDiff = {
   /** 前年比（%）。前年データが無い場合は null */
@@ -55,9 +56,9 @@ export const KpiCard = ({
   // 「↓100.0%」）。期中は増減率そのものは出しつつ、中立色にして「（期中）」を添え、途中経過だと示す。
   // 削減目標カードの基準年度比・達成状況ピルと同じ整理。
   const pill = (() => {
-    if (note) return { className: 'gt-pill-neutral', text: note.pill, arrow: '' };
+    if (note) return { className: 'gt-pill-neutral', text: note.pill, arrow: '', direction: '' };
     if (!diff || diff.percent === null) {
-      return { className: 'gt-pill-neutral', text: '前年比データなし', arrow: '' };
+      return { className: 'gt-pill-neutral', text: '前年比データなし', arrow: '', direction: '' };
     }
     const suffix = fiscalYearEnded ? '' : '（期中）';
     if (diff.percent < -0.05) {
@@ -65,6 +66,7 @@ export const KpiCard = ({
         className: fiscalYearEnded ? 'gt-pill-good' : 'gt-pill-neutral',
         text: `${formatPercent(diff.percent)}${suffix}`,
         arrow: '↓',
+        direction: YEAR_OVER_YEAR_DIRECTION_LABEL.decrease,
       };
     }
     if (diff.percent > 0.05) {
@@ -72,9 +74,10 @@ export const KpiCard = ({
         className: fiscalYearEnded ? 'gt-pill-bad' : 'gt-pill-neutral',
         text: `${formatPercent(diff.percent)}${suffix}`,
         arrow: '↑',
+        direction: YEAR_OVER_YEAR_DIRECTION_LABEL.increase,
       };
     }
-    return { className: 'gt-pill-neutral', text: `0.0%${suffix}`, arrow: '—' };
+    return { className: 'gt-pill-neutral', text: `0.0%${suffix}`, arrow: '—', direction: '' };
   })();
 
   const caption = note ? note.description : (diff?.percent !== null && diff?.comparisonLabel) || '';
@@ -126,6 +129,7 @@ export const KpiCard = ({
       >
         <span className={clsx('gt-pill', pill.className)}>
           {pill.arrow && <span aria-hidden="true">{pill.arrow}</span>}
+          {pill.direction && <span className="sr-only">{pill.direction}</span>}
           {pill.text}
         </span>
         {caption && <span style={{ fontSize: '12px', color: 'var(--color-text-subtle)' }}>{caption}</span>}

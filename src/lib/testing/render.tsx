@@ -64,9 +64,14 @@ export const render = (ui: ReactElement): RenderResult => {
   };
 };
 
-/** 要素をクリックする（ネイティブの click イベントを発火） */
+/**
+ * 要素をクリックする。実際のブラウザと同じく mousedown → mouseup → click の順に発火する
+ * （Modal のオーバーレイのように、押した場所と離した場所の両方を見て閉じる部品を確かめられるようにするため）。
+ */
 export const click = (element: Element): void => {
   act(() => {
+    element.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    element.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
     (element as HTMLElement).click();
   });
 };
