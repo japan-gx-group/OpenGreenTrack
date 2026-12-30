@@ -12,7 +12,7 @@
 // の normalizeIdeaFactor と同一の scope3InlineCalculation）で行い、保存後の算定と同じ値を表示する。
 // 構造・バリデーション・未来月ガードは両経路で共有する。
 
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ClipboardList, Trash2, X } from 'lucide-react';
 import { Card } from '@/components/ui/card';
@@ -111,6 +111,9 @@ import { EvidenceField } from '@/features/activity-evidence/components/EvidenceF
 import { useEvidenceAttachments } from '@/features/activity-evidence/hooks/useEvidenceAttachments';
 import { usePendingEvidenceReport } from '@/features/activity-evidence/hooks/usePendingEvidenceReport';
 
+/** 削除の確認状態（1回目を押したあと）を自動で解除するまでの時間 */
+const DELETE_CONFIRM_RESET_MS = 5000;
+
 export interface ActivityEntryFormProps {
   locations: ManualEntryLocationOption[];
   /**
@@ -208,6 +211,14 @@ export const ActivityEntryForm: React.FC<ActivityEntryFormProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   // 削除は誤操作防止のため2段階（1回目で確認表示、2回目で実行）。ダイアログは使わない。
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  // 確認状態は一定時間で解除する。残ったままだと、しばらくしてから1回押すだけで削除されてしまう。
+  // false に戻ったとき（2回目の押下・フォーカス外れ）とアンマウント（モーダルを閉じた）ときは、
+  // effect の後始末でタイマーも止まる。
+  useEffect(() => {
+    if (!confirmingDelete) return;
+    const timer = setTimeout(() => setConfirmingDelete(false), DELETE_CONFIRM_RESET_MS);
+    return () => clearTimeout(timer);
+  }, [confirmingDelete]);
   // 帳票（請求書など）。新規は保存のあとに紐づけ（onSave の options）、編集はその場で紐づけ・外す。
   const evidence = useEvidenceAttachments({
     recordId: isEdit ? (recordId ?? null) : null,
@@ -1231,11 +1242,15 @@ export const ActivityEntryForm: React.FC<ActivityEntryFormProps> = ({
               type="button"
               onClick={() => {
                 if (confirmingDelete) {
+                  // 削除に失敗してモーダルが開いたままでも、確認状態を残さない（1回で消える状態に戻さない）。
+                  setConfirmingDelete(false);
                   onDelete();
                 } else {
                   setConfirmingDelete(true);
                 }
               }}
+              // onBlur だけには頼らない（macOS の Safari・Firefox はクリックでボタンにフォーカスを当てず、onBlur が起きない）。
+              onBlur={() => setConfirmingDelete(false)}
               disabled={isSaving || isDeleting}
               // .btn-outline は層外 CSS で border / color を固定するため使わず、.btn に危険色を直接足す。
               className="gt-btn border-danger text-danger hover:bg-danger-light disabled:cursor-not-allowed disabled:opacity-50"

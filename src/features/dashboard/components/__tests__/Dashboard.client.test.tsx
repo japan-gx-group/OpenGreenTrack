@@ -2,6 +2,7 @@
 import React, { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { click, render, type RenderResult } from '@/lib/testing/render';
+import { visibleText } from '@/lib/testing/text';
 import type { FiscalYearOption } from '@/contexts/fiscalYearContextValue';
 import type { DashboardData, LocationDashboardData } from '../../services/dashboardService';
 import { Dashboard } from '../Dashboard.client';
@@ -22,6 +23,9 @@ const fiscalYearMock = vi.hoisted(() => ({
 }));
 
 vi.mock('@/hooks/useFiscalYear', () => ({ useFiscalYear: () => fiscalYearMock }));
+vi.mock('@/hooks/useCurrentUser', () => ({
+  useCurrentUser: () => ({ profile: null, role: 'logger', isLoading: false }),
+}));
 vi.mock('@/hooks/useAppRefresh', () => ({
   useAppRefresh: () => ({ refreshToken: 0, requestRefresh: () => {} }),
 }));
@@ -179,7 +183,7 @@ describe('Dashboard 前年比の評価色', () => {
     pills.forEach(pill => {
       expect(pill.className).toContain('gt-pill-neutral');
       expect(pill.className).not.toContain('gt-pill-good');
-      expect(pill.textContent).toBe('↓55.0%（期中）');
+      expect(visibleText(pill)).toBe('↓55.0%（期中）');
     });
   });
 
@@ -193,7 +197,7 @@ describe('Dashboard 前年比の評価色', () => {
     expect(pills).toHaveLength(5);
     pills.forEach(pill => {
       expect(pill.className).toContain('gt-pill-good');
-      expect(pill.textContent).toBe('↓55.0%');
+      expect(visibleText(pill)).toBe('↓55.0%');
     });
   });
 });

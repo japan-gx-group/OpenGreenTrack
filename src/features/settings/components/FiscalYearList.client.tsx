@@ -213,9 +213,16 @@ export const FiscalYearList = ({
         </p>
       )}
 
-      {/* 年度の追加 */}
+      {/* 年度の追加。フォームにして、入力欄で Enter キーを押したときも「追加」と同じように追加する。
+          入力が空・不正で「追加」ボタンが押せないときは、ブラウザが Enter キーでの送信をしない。 */}
       {canManageYears && (
-        <div className="flex flex-col gap-2 border-t border-border pt-4">
+        <form
+          className="flex flex-col gap-2 border-t border-border pt-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void handleAdd();
+          }}
+        >
           <label htmlFor="fiscal-year-input" className="text-xs font-semibold text-text-muted">
             年度を追加（年度が始まる年を西暦で入力）
           </label>
@@ -230,8 +237,7 @@ export const FiscalYearList = ({
               onChange={(e) => setStartYearInput(e.target.value)}
             />
             <button
-              type="button"
-              onClick={handleAdd}
+              type="submit"
               disabled={isAdding || parsedYear === null}
               className="gt-btn-primary flex items-center gap-1 text-xs disabled:opacity-60"
             >
@@ -244,7 +250,7 @@ export const FiscalYearList = ({
               </span>
             )}
           </div>
-        </div>
+        </form>
       )}
 
       {/* 削除確認モーダル */}

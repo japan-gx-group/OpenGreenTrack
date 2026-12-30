@@ -2,6 +2,7 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { click, focusElement, render } from '@/lib/testing/render';
+import { spokenText, visibleText } from '@/lib/testing/text';
 import { TopLocationsTable } from '../TopLocationsTable.client';
 import type { DashboardTopLocationDetail } from '../../services/dashboardService';
 
@@ -128,7 +129,7 @@ describe('TopLocationsTable', () => {
 
     const pill = container.querySelector<HTMLElement>('tbody tr .gt-pill')!;
     expect(pill.className).toContain('gt-pill-good');
-    expect(pill.textContent).toBe('↓3.2%');
+    expect(visibleText(pill)).toBe('↓3.2%');
     unmount();
   });
 
@@ -138,11 +139,55 @@ describe('TopLocationsTable', () => {
     const pill = container.querySelector<HTMLElement>('tbody tr .gt-pill')!;
     expect(pill.className).toContain('gt-pill-neutral');
     expect(pill.className).not.toContain('gt-pill-good');
-    expect(pill.textContent).toBe('↓3.2%（期中）');
+    expect(visibleText(pill)).toBe('↓3.2%（期中）');
 
     // 前年度のデータが無い行は比較そのものが無いので「（期中）」を付けない。
     const pills = container.querySelectorAll<HTMLElement>('tbody tr .gt-pill');
-    expect(pills[1].textContent).toBe('前年比データなし');
+    expect(visibleText(pills[1])).toBe('前年比データなし');
+    unmount();
+  });
+
+  // 増減の向きは矢印（aria-hidden）と色でしか見せていないため、読み上げ用に向きの言葉を添える。
+  // KPI カードと同じ言葉（削減・増加）にそろえる。
+  it('前年比が減っている行のとき、読み上げに「削減」を含める', () => {
+    const { container, unmount } = renderTable(null, vi.fn(), true);
+
+    const pill = container.querySelector<HTMLElement>('tbody tr .gt-pill')!;
+    expect(spokenText(pill)).toBe('削減3.2%');
+    unmount();
+  });
+
+  it('前年比が増えている行のとき、読み上げに「増加」を含める', () => {
+    const { container, unmount } = render(
+      <TopLocationsTable
+        rows={[{ ...rows[0], diffPercent: 4.5 }]}
+        fiscalYearLabel="2025年度"
+        fiscalYearEnded={false}
+        selectedLocationId={null}
+        onSelectLocation={vi.fn()}
+        emptyMessage="データなし"
+      />,
+    );
+
+    const pill = container.querySelector<HTMLElement>('tbody tr .gt-pill')!;
+    expect(spokenText(pill)).toBe('増加4.5%（期中）');
+    unmount();
+  });
+
+  it('前年比が増減なしの行のとき、向きの言葉を付けない', () => {
+    const { container, unmount } = render(
+      <TopLocationsTable
+        rows={[{ ...rows[0], diffPercent: 0 }]}
+        fiscalYearLabel="2025年度"
+        fiscalYearEnded
+        selectedLocationId={null}
+        onSelectLocation={vi.fn()}
+        emptyMessage="データなし"
+      />,
+    );
+
+    const pill = container.querySelector<HTMLElement>('tbody tr .gt-pill')!;
+    expect(spokenText(pill)).toBe('0.0%');
     unmount();
   });
 

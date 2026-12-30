@@ -18,6 +18,7 @@ import {
 } from '@/features/locations/types';
 import { formatEmissionsNumber } from '@/lib/emissionsFormat';
 import type { DashboardTopLocationDetail } from '../services/dashboardService';
+import { YEAR_OVER_YEAR_DIRECTION_LABEL } from './yearOverYearDirection';
 
 // 前年比の評価色（増減の良し悪し）は年度終了後に限る。分子＝表示年度の期中累計・分母＝前年度の
 // 通年実績の比較のため、年度が終わるまでは実態より大きな「削減」に見える。期中は増減率そのものは
@@ -31,6 +32,7 @@ const DiffPill = ({ percent, fiscalYearEnded }: { percent: number | null; fiscal
     return (
       <span className={clsx('gt-pill gt-pill-sm', fiscalYearEnded ? 'gt-pill-good' : 'gt-pill-neutral')}>
         <span aria-hidden="true">↓</span>
+        <span className="sr-only">{YEAR_OVER_YEAR_DIRECTION_LABEL.decrease}</span>
         {Math.abs(percent).toFixed(1)}%{suffix}
       </span>
     );
@@ -39,6 +41,7 @@ const DiffPill = ({ percent, fiscalYearEnded }: { percent: number | null; fiscal
     return (
       <span className={clsx('gt-pill gt-pill-sm', fiscalYearEnded ? 'gt-pill-bad' : 'gt-pill-neutral')}>
         <span aria-hidden="true">↑</span>
+        <span className="sr-only">{YEAR_OVER_YEAR_DIRECTION_LABEL.increase}</span>
         {percent.toFixed(1)}%{suffix}
       </span>
     );
