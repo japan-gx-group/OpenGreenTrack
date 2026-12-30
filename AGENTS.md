@@ -123,6 +123,7 @@ src/
 
 - `supabase/migrations/` 内の既存 SQL ファイルは絶対に編集・削除しないこと。
 - スキーマ変更（テーブル・カラム・制約・インデックス・RLS ポリシー・RPC 関数など）は、常に新しいタイムスタンプ付きのマイグレーションファイルを新規作成して行う（`npx supabase migration new <name>`）。
+- `authenticated` が書ける RLS / Storage ポリシーを足すときは、閲覧者を読み取り専用にする `as restrictive` ポリシー（`current_user_can_edit()` を条件にしたもの）も同じコマンドに足す。対象外にするなら `scripts/db/__tests__/viewerWritePolicyCoverage.test.ts` の例外の一覧に理由を書く。
 - **v1.0 初期スキーマ**は次の 4 本（`supabase db reset` / `db push` はこの順に適用する。後のファイルは前のファイルのテーブル・関数に依存する）。以後のマイグレーションはこの 4 本の後ろに積み上げていき、**複数のマイグレーションを 1 本にまとめ直すことはしない**（squash は v1.0 リリース前に限る。リリース後は適用済みの DB が存在し、ファイルと `supabase_migrations.schema_migrations` の記録が食い違って `db push` が壊れるため）。
   - `20260831000000_schema.sql` — extension / 型 / テーブル / 制約 / インデックス / トリガー
   - `20260831000001_rls.sql` — RLS 補助関数 / RLS 有効化・ポリシー / テーブルの GRANT・REVOKE
