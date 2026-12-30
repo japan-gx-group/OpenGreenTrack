@@ -120,7 +120,7 @@ describe('FactorFormModal', () => {
     { label: '単位', tagName: 'SELECT' },
     { label: '適用年度', tagName: 'SELECT' },
     { label: 'データソース', tagName: 'INPUT' },
-  ])('「$label」の見出しを、htmlFor で同じ id の入力欄に結び付ける', ({ label, tagName }) => {
+  ])('「$label」の見出しを表示したとき、htmlFor で同じ欄の中の入力欄に結び付ける', ({ label, tagName }) => {
     const { container, unmount } = render(<FactorFormModal form={controller()} availableYears={[2026]} />);
 
     const labelElement = Array.from(container.querySelectorAll('label')).find(
@@ -130,6 +130,8 @@ describe('FactorFormModal', () => {
     const control = labelElement!.htmlFor ? container.querySelector(`#${labelElement!.htmlFor}`) : null;
 
     expect(control?.tagName).toBe(tagName);
+    // 別の見出しの入力欄を指していないこと（同じ種類の select どうしを取り違えても tagName では気づけない）
+    expect(labelElement!.parentElement?.contains(control)).toBe(true);
     unmount();
   });
 
