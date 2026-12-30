@@ -8,7 +8,7 @@
 import { useEffect, useState } from 'react';
 import { useAppRefresh } from '@/hooks/useAppRefresh';
 import type { ShowToast } from '@/hooks/useToast';
-import { buildCalculationMessages } from '../services/autoCalculation';
+import { buildCalculationMessages, hasCalculationFailure } from '../services/autoCalculation';
 import {
   buildProvisionalResetMessages,
   fetchProvisionalRecalculationTargets,
@@ -64,6 +64,7 @@ export function useProvisionalRecalculation({
         targets.map((target) => requestProvisionalReset(target.fiscalYearId)),
       );
       const messages = buildProvisionalResetMessages(resets);
+      let failed = resets.some((reset) => reset.kind === 'failed');
       const resetFiscalYearIds = targets.flatMap((target, index) => {
         const reset = resets[index];
         return reset.kind === 'reset' && reset.resetCount > 0 ? [target.fiscalYearId] : [];
@@ -71,10 +72,11 @@ export function useProvisionalRecalculation({
       if (resetFiscalYearIds.length > 0) {
         const result = await runCalculationNow(resetFiscalYearIds);
         messages.push(...buildCalculationMessages(result, { uncoveredCount: 0, isRetry: true }));
+        failed ||= hasCalculationFailure(result);
       }
       await refreshHistory();
       setTargets(await fetchProvisionalRecalculationTargets());
-      showToast(messages.join('\n'), 'success');
+      showToast(messages.join('\n'), failed ? 'error' : 'success');
     } finally {
       setIsRecalculating(false);
     }

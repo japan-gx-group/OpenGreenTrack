@@ -215,7 +215,7 @@ export const DataInput = () => {
 
       </div>
 
-      <DataInputToast message={toast?.message ?? null} />
+      <DataInputToast toast={toast} />
 
       <ActivityRecordEditModal
         editor={editor}

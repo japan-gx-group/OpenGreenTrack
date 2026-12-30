@@ -88,7 +88,7 @@ const setup = () => {
   const params: UseActivityEntrySaveParams = {
     onSaved: vi.fn(),
     onBulkSaved: vi.fn(),
-    runAutoCalculation: vi.fn(async () => []),
+    runAutoCalculation: vi.fn(async () => ({ messages: [], failed: false })),
     refreshHistory: vi.fn(async () => {}),
     showToast: vi.fn(),
   };
@@ -115,7 +115,7 @@ describe('useActivityEntrySave.saveBulk', () => {
       record({ id, periodStart: input.periodStart }),
     );
     const { params, saveBulk } = setup();
-    vi.mocked(params.runAutoCalculation).mockResolvedValue(['2件を算定しました']);
+    vi.mocked(params.runAutoCalculation).mockResolvedValue({ messages: ['2件を算定しました'], failed: false });
 
     await saveBulk([item('2024-11'), item('2024-12', 'overwrite')]);
 
@@ -133,12 +133,24 @@ describe('useActivityEntrySave.saveBulk', () => {
     expect(params.showToast).toHaveBeenNthCalledWith(2, '2件を算定しました', 'success');
   });
 
+  it('保存できても排出量の計算に失敗したら、エラーのトーストで知らせる', async () => {
+    vi.mocked(addManualActivityRecord).mockImplementation(async (input) =>
+      record({ id: `new-${input.periodStart}`, periodStart: input.periodStart }),
+    );
+    const { params, saveBulk } = setup();
+    vi.mocked(params.runAutoCalculation).mockResolvedValue({ messages: ['計算に失敗しました'], failed: true });
+
+    await saveBulk([item('2024-11')]);
+
+    expect(params.showToast).toHaveBeenLastCalledWith('計算に失敗しました', 'error');
+  });
+
   it('2 件目で失敗したら保存済み件数を含むエラーを投げ、算定・履歴反映は保存済みの月に対して行う', async () => {
     vi.mocked(addManualActivityRecord)
       .mockResolvedValueOnce(record({ id: 'new-nov', periodStart: '2024-11-01' }))
       .mockRejectedValueOnce(new Error('同じ拠点・カテゴリ・対象年月の活動量が既に登録済みです。'));
     const { params, saveBulk } = setup();
-    vi.mocked(params.runAutoCalculation).mockResolvedValue(['1件を算定しました', '1件は係数が無く未算定です']);
+    vi.mocked(params.runAutoCalculation).mockResolvedValue({ messages: ['1件を算定しました', '1件は係数が無く未算定です'], failed: false });
 
     await expect(saveBulk([item('2024-11'), item('2024-12'), item('2025-01')])).rejects.toThrow(
       '2024年12月の保存に失敗しました（1件は保存済みです）: 同じ拠点・カテゴリ・対象年月の活動量が既に登録済みです。',
@@ -206,6 +218,14 @@ describe('useActivityEntrySave.save（帳票の紐づけ）', () => {
     expect(linkEvidence).not.toHaveBeenCalled();
   });
 
+  it('保存できても排出量の計算に失敗したら、エラーのトーストで知らせる', async () => {
+    const { params } = setup();
+    vi.mocked(params.runAutoCalculation).mockResolvedValue({ messages: ['計算に失敗しました'], failed: true });
+    await latest!.save(entry);
+
+    expect(params.showToast).toHaveBeenLastCalledWith('計算に失敗しました', 'error');
+  });
+
   it('紐づけに失敗しても記録の保存は成功として進め、保存の通知の中で紐づけ直しを案内する（成功の通知で上書きしない）', async () => {
     vi.mocked(linkEvidence).mockRejectedValue(new Error('boom'));
     const { params } = setup();
@@ -222,7 +242,7 @@ describe('useActivityEntrySave.save（帳票の紐づけ）', () => {
   it('紐づけに失敗したあとに計算結果を通知するときも、紐づけられなかったことを残す', async () => {
     vi.mocked(linkEvidence).mockRejectedValue(new Error('boom'));
     const { params } = setup();
-    vi.mocked(params.runAutoCalculation).mockResolvedValue(['2024年11月の排出量を計算しました']);
+    vi.mocked(params.runAutoCalculation).mockResolvedValue({ messages: ['2024年11月の排出量を計算しました'], failed: false });
     await latest!.save(entry, { evidenceFileIds: ['file-1'] });
 
     expect(params.showToast).toHaveBeenLastCalledWith(
@@ -251,12 +271,20 @@ describe('useActivityEntrySave.saveMany（請求書の一括登録）', () => {
     latest = null;
   });
 
+  it('すべて登録できても排出量の計算に失敗したら、エラーのトーストで知らせる', async () => {
+    const { params } = setup();
+    vi.mocked(params.runAutoCalculation).mockResolvedValue({ messages: ['計算に失敗しました'], failed: true });
+    await latest!.saveMany([many('a', '2024-11')]);
+
+    expect(params.showToast).toHaveBeenLastCalledWith('計算に失敗しました', 'error');
+  });
+
   it('1 件ずつ保存して帳票を紐づけ、失敗した行があっても残りを続け、算定は保存できた月で 1 回だけ行う', async () => {
     vi.mocked(addManualActivityRecord)
       .mockImplementationOnce(async (input) => record({ id: 'rec-a', periodStart: input.periodStart }))
       .mockRejectedValueOnce(new Error('同じ拠点・カテゴリ・対象年月の活動量が既に登録済みです。'));
     const { params } = setup();
-    vi.mocked(params.runAutoCalculation).mockResolvedValue(['2件を算定しました']);
+    vi.mocked(params.runAutoCalculation).mockResolvedValue({ messages: ['2件を算定しました'], failed: false });
 
     const result = await latest!.saveMany([many('a', '2024-11'), many('b', '2024-11'), many('c', '2024-12', ['file-2'])]);
 

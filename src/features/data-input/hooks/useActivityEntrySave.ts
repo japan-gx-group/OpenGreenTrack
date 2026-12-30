@@ -11,6 +11,7 @@ import {
   updateScope3ActivityRecord,
 } from '../services/activityRecordService';
 import { linkEvidence } from '@/features/activity-evidence/services/evidenceClient';
+import type { CalculationNotice } from '../services/autoCalculation';
 import type { BulkSaveItem } from '../services/bulkEntry';
 import {
   MANUAL_ACTIVITY_CATEGORY_MAP,
@@ -24,7 +25,7 @@ export interface UseActivityEntrySaveParams {
   onSaved: (record: SavedManualActivityRecord) => void;
   /** 一括保存の完了後（履歴の再取得後）に呼ぶ。1 ページ目へ戻すのは呼び出し側 */
   onBulkSaved?: () => void;
-  runAutoCalculation: (periodStarts: string[]) => Promise<string[]>;
+  runAutoCalculation: (periodStarts: string[]) => Promise<CalculationNotice>;
   /** 算定後に一覧を取り直し、CO2排出量の列を反映する */
   refreshHistory: () => Promise<void>;
   showToast: ShowToast;
@@ -101,12 +102,12 @@ export function useActivityEntrySave({
     );
     // 保存後にそのまま排出量の計算まで実行して結果を反映する。
     // 計算失敗はメッセージ通知のみ（保存済みデータには影響しない）。
-    const calcMessages = await runAutoCalculation([savedRecord.periodStart]);
+    const calculation = await runAutoCalculation([savedRecord.periodStart]);
     await refreshHistory();
-    if (calcMessages.length > 0) {
+    if (calculation.messages.length > 0) {
       showToast(
-        [...(evidenceFailed ? [`記録は登録しましたが、${EVIDENCE_LINK_FAILURE_MESSAGE}`] : []), ...calcMessages].join('\n'),
-        evidenceFailed ? 'error' : 'success',
+        [...(evidenceFailed ? [`記録は登録しましたが、${EVIDENCE_LINK_FAILURE_MESSAGE}`] : []), ...calculation.messages].join('\n'),
+        evidenceFailed || calculation.failed ? 'error' : 'success',
       );
     }
   };
@@ -189,18 +190,18 @@ export function useActivityEntrySave({
       if (failure === null) {
         showToast(`${savedSummary}。排出量を計算しています...`, 'success');
       }
-      const calcMessages = await runAutoCalculation([
+      const calculation = await runAutoCalculation([
         ...new Set(saved.map((record) => record.periodStart)),
       ]);
       await refreshHistory();
       onBulkSaved?.();
       if (failure === null) {
-        if (calcMessages.length > 0) {
-          showToast(calcMessages.join('\n'), 'success');
+        if (calculation.messages.length > 0) {
+          showToast(calculation.messages.join('\n'), calculation.failed ? 'error' : 'success');
         }
       } else {
         showToast(
-          [`${savedSummary}。${failure.item.label}以降は保存されていません。`, ...calcMessages].join('\n'),
+          [`${savedSummary}。${failure.item.label}以降は保存されていません。`, ...calculation.messages].join('\n'),
           'error',
         );
       }
@@ -240,16 +241,17 @@ export function useActivityEntrySave({
 
     if (saved.length > 0) {
       showToast(`請求書から ${saved.length} 件の活動量を登録しました。排出量を計算しています...`, 'success');
-      const calcMessages = await runAutoCalculation([...new Set(saved.map((record) => record.periodStart))]);
+      const calculation = await runAutoCalculation([...new Set(saved.map((record) => record.periodStart))]);
       await refreshHistory();
       onBulkSaved?.();
       const notices = [
         ...(failures.length > 0 ? [`${failures.length} 件は登録できませんでした。表の理由を確かめてください。`] : []),
         ...(linkFailed > 0 ? [`${linkFailed} 件は記録を登録しましたが、${EVIDENCE_LINK_FAILURE_MESSAGE}`] : []),
-        ...calcMessages,
+        ...calculation.messages,
       ];
       if (notices.length > 0) {
-        showToast(notices.join('\n'), failures.length > 0 || linkFailed > 0 ? 'error' : 'success');
+        const failed = failures.length > 0 || linkFailed > 0 || calculation.failed;
+        showToast(notices.join('\n'), failed ? 'error' : 'success');
       }
     } else if (failures.length > 0) {
       showToast(`選んだ明細を登録できませんでした（${failures.length} 件）。表の理由を確かめてください。`, 'error');
