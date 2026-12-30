@@ -3,13 +3,14 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Building2 } from 'lucide-react';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis } from 'recharts';
 import { PageHeading } from '@/components/layout/PageHeading';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { RefreshingIndicator } from '@/components/ui/RefreshingIndicator';
 import { LoadingIndicator } from '@/components/ui/PageLoading';
+import { AutoWidthYAxis } from '@/components/ui/AutoWidthYAxis.client';
 import { useFiscalYear } from '@/hooks/useFiscalYear';
 import { useAppRefresh } from '@/hooks/useAppRefresh';
 import { formatEmissionsNumber } from '@/lib/emissionsFormat';
@@ -328,12 +329,8 @@ export const LocationDetail = ({ locationId }: { locationId: string }) => {
                       <BarChart data={chartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-border)" />
                         <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: 'var(--color-text-label)' }} />
-                        <YAxis
-                          axisLine={false}
-                          tickLine={false}
+                        <AutoWidthYAxis
                           tick={{ fontSize: 11, fill: 'var(--color-text-label)' }}
-                          // 目盛りにカンマが付くため、「10,000」以上の目盛りが左端で欠けない幅にする。
-                          width={60}
                           tickFormatter={formatEmissionsAxisTick}
                         />
                         <Tooltip
