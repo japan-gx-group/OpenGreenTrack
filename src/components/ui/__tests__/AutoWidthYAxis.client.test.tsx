@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Bar, BarChart, usePlotArea } from 'recharts';
 import { formatEmissionsAxisTick } from '@/lib/emissionsChartFormat';
@@ -16,8 +17,8 @@ const AxisWidthProbe = () => <g data-axis-width={usePlotArea()?.x} />;
 const axisWidth = (container: HTMLElement) =>
   Number(container.querySelector('[data-axis-width]')?.getAttribute('data-axis-width'));
 
-const chart = (max: number) => (
-  <BarChart width={600} height={300} data={[{ name: '4月', value: max }]} margin={{ top: 0, right: 0, left: 0, bottom: 0 }}>
+const chart = (max: number | null) => (
+  <BarChart width={600} height={300} data={max === null ? [] : [{ name: '4月', value: max }]} margin={{ top: 0, right: 0, left: 0, bottom: 0 }}>
     <AutoWidthYAxis tick={{ fontSize: 12, fill: 'black' }} tickFormatter={formatEmissionsAxisTick} />
     <Bar dataKey="value" isAnimationActive={false} />
     <AxisWidthProbe />
@@ -53,12 +54,28 @@ describe('AutoWidthYAxis', () => {
   });
 
   it.each([
+    // データは 100 万未満でも、目盛りは 100 万に切り上がる
+    [930_000, '1,000,000'],
     [1_000_000, '1,000,000'],
     [10_000_000, '10,000,000'],
-  ])('最大の目盛りが 100 万以上（%d）なら、いちばん長い目盛りに合わせて幅を広げる', (max, topLabel) => {
+  ])('最大の目盛りが 100 万以上（データの最大値 %d）なら、いちばん長い目盛りに合わせて幅を広げる', (max, topLabel) => {
     rendered = render(chart(max));
     expect(tickLabels(rendered.container)).toContain(topLabel);
     expect(axisWidth(rendered.container)).toBe(topLabel.length * CHAR_WIDTH + TICK_SPACE);
+  });
+
+  it('Strict Mode（開発時の既定）でも、最初の描画から幅を広げる', () => {
+    rendered = render(<StrictMode>{chart(10_000_000)}</StrictMode>);
+    expect(axisWidth(rendered.container)).toBe('10,000,000'.length * CHAR_WIDTH + TICK_SPACE);
+  });
+
+  it.each([false, true])('データが空の間は幅を 60 にし、届いたら広げる（Strict Mode: %s）', (strict) => {
+    const ui = (max: number | null) => (strict ? <StrictMode>{chart(max)}</StrictMode> : chart(max));
+    rendered = render(ui(null));
+    expect(axisWidth(rendered.container)).toBe(60);
+
+    rendered.rerender(ui(10_000_000));
+    expect(axisWidth(rendered.container)).toBe('10,000,000'.length * CHAR_WIDTH + TICK_SPACE);
   });
 
   it('データが小さくなったら、幅を 60 に戻す', () => {
