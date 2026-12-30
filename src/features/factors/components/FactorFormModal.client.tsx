@@ -147,13 +147,15 @@ export const FactorFormModal = ({ form, availableYears }: FactorFormModalProps) 
           </div>
           <div className="flex-col gap-1 flex-1">
             <label className="text-xs font-semibold text-text-muted" htmlFor="factor-source">データソース</label>
+            {/* 「Scope区分」と同じく disabled ではなく readOnly にし、見出しのクリックでフォーカスが移るようにする。
+                required は readOnly の欄では効かないため付けない。 */}
             <input
               id="factor-source"
               type="text"
               className="gt-field"
-              required
               value="自社設定"
-              disabled
+              readOnly
+              aria-readonly
             />
           </div>
         </div>

@@ -132,4 +132,19 @@ describe('FactorFormModal', () => {
     expect(control?.tagName).toBe(tagName);
     unmount();
   });
+
+  // disabled の欄はフォーカスを受け取れず、見出しをクリックしても移らない。
+  // 「Scope区分」と同じく、編集はできないままフォーカスは当たる readOnly にする。
+  it('「データソース」の欄を表示したとき、disabled ではなく readOnly にする', () => {
+    const { container, unmount } = render(<FactorFormModal form={controller()} availableYears={[2026]} />);
+
+    const source = container.querySelector<HTMLInputElement>('#factor-source');
+
+    expect({
+      disabled: source?.disabled,
+      readOnly: source?.readOnly,
+      ariaReadOnly: source?.getAttribute('aria-readonly'),
+    }).toEqual({ disabled: false, readOnly: true, ariaReadOnly: 'true' });
+    unmount();
+  });
 });
