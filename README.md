@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/japan-gx-group/OpenGreenTrack/actions/workflows/ci.yml/badge.svg)](https://github.com/japan-gx-group/OpenGreenTrack/actions/workflows/ci.yml)
 
+**日本語** | [English](README.en.md)
+
 **公式サイト: https://g-track.org/** — 製品概要・導入事例・お問い合わせはこちら。
 
 OpenGreenTrack は企業向けの温室効果ガス（GHG）排出量算定・可視化・管理プラットフォームです。Scope 1 / 2 / 3 を横断し、拠点別・カテゴリ別の排出量を集計して、経営層から現場まで意思決定に活かせるダッシュボードを提供します。
@@ -199,8 +201,8 @@ npm run dev
 
 ## ドキュメント
 
-ドキュメントはすべて日本語です（ファイル名は英語 kebab-case に統一）。
-_All documentation is written in Japanese._
+ドキュメントは、[README の英語版](README.en.md)を除いてすべて日本語です（ファイル名は英語 kebab-case に統一）。
+_The documents below are written in Japanese. See [README.en.md](README.en.md) for an overview and quick start in English._
 
 | ドキュメント | 内容 |
 |---|---|
