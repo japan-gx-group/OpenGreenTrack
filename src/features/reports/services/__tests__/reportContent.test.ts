@@ -118,8 +118,10 @@ describe('buildScope3MethodSection', () => {
       ],
     });
 
-    expect(section.rows[0][1]).toBe('積上げ算定（IDEA原単位 × 活動量）');
+    expect(section.rows[0][1]).toBe('積上げ算定（排出原単位 × 活動量）');
     expect(section.note).toContain('AIST-IDEA Ver.4.0 標準版');
+    // 標準係数で算定したカテゴリが混在しても誤りにならないよう、IDEA に基づく分の出典として書く。
+    expect(section.note).toContain('積上げ算定のうち、IDEA データベースに基づく排出原単位の出典');
     expect(section.note).toContain('GWPモデル: 気候変動 IPCC 2021 GWP 100a without LULUCF');
     // 出典が「現在 active な版」ではなく算定時の版であることを注記でも明示する。
     expect(section.note).toContain('対象年度の算定に適用した版');
@@ -172,6 +174,8 @@ describe('buildScope3MethodSection', () => {
       citations: [],
     });
 
+    // 標準係数だけで算定したカテゴリの算定方法に IDEA と書かない。
+    expect(section.rows[14][1]).toBe('積上げ算定（排出原単位 × 活動量）');
     // 標準係数だけで算定した年度も引用は空になるため、「結果が無い」とは書かない。
     expect(section.note).toContain('IDEA データベースを参照したものがありません');
     expect(section.note).not.toContain('IDEA データベースに基づく');

@@ -527,9 +527,11 @@ export type Scope3MethodReportInput = {
   citations: IdeaCitation[] | null;
 };
 
+// 積上げ算定には IDEA のほか標準係数・カスタム係数も使われるため、表示名で係数の出所を断定しない。
+// IDEA を参照した算定があるときの出典は注記に載せる。
 const SCOPE3_METHOD_LABELS: Record<Scope3Method, string> = {
   direct: '直接入力（カテゴリ別排出量の登録値）',
-  calculated: '積上げ算定（IDEA原単位 × 活動量）',
+  calculated: '積上げ算定（排出原単位 × 活動量）',
 };
 
 /**
@@ -566,7 +568,8 @@ export const buildScope3MethodSection = (input: Scope3MethodReportInput): Report
       const sources = input.citations
         .map(citation => `${citation.citationText}（GWPモデル: ${citation.gwpModel}）`)
         .join(' / ');
-      note = `積上げ算定の排出原単位は IDEA データベースに基づく。出典（対象年度の算定に適用した版）: ${sources}。ライセンス条件により排出原単位（係数値）の一覧は本レポートに掲載しない。`;
+      // 標準係数で算定したカテゴリが混在し得るため、積上げ算定のすべてが IDEA に基づくとは書かない。
+      note = `積上げ算定のうち、IDEA データベースに基づく排出原単位の出典（対象年度の算定に適用した版）: ${sources}。ライセンス条件により排出原単位（係数値）の一覧は本レポートに掲載しない。`;
     }
   }
 
