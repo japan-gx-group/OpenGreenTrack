@@ -230,7 +230,7 @@ export const ScopeAnalysis = () => {
             <div>
               <h2 className="gt-card-title">カテゴリ別の算定方法</h2>
               <p className="gt-card-sub">
-                直接入力は登録した排出量をそのまま採用し、積上げは活動量に IDEA 原単位を掛けて算定します
+                直接入力は登録した排出量をそのまま採用し、積上げは活動量に排出原単位（標準係数・IDEA など）を掛けて算定します
               </p>
             </div>
           </div>

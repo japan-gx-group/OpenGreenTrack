@@ -7,6 +7,7 @@
 // MANUAL_ACTIVITY_CATEGORIES / MANUAL_ACTIVITY_CATEGORY_MAP はここでは変更しない（types.test.ts が固定。
 // scope3_activity は手動カテゴリ定数には足さず、フォーム側の選択肢としてのみ組み立てる）。
 
+import { scope3CategoryIdForEnergyType } from '@/features/calculation/engine/scope3Category';
 import {
   normalizeUnit,
   resolveUnitConversion,
@@ -134,6 +135,20 @@ export const ENTRY_CATEGORY_GROUP_LABELS: Record<FactorSource, string> = {
   provider: '供給事業者別係数（電気・都市ガス・熱）',
   standard: '標準係数（燃料・廃棄物・出張・通勤）',
   idea: 'IDEA 原単位（Scope 3 積上げ・カテゴリ1〜15）',
+};
+
+/**
+ * その Scope 3 カテゴリの積上げ明細を、カテゴリ選択肢のどれから登録できるかの案内（入力画面の表示と同じ名前で書く）。
+ * 廃棄物・出張・通勤（カテゴリ5・6・7）は標準係数の群からも登録でき、ほかのカテゴリは IDEA 原単位の群だけになる。
+ */
+export const scope3EntryOptionGuide = (categoryId: number): string => {
+  const ideaOption = `「${ENTRY_CATEGORY_GROUP_LABELS.idea}」の「${scope3CategoryLabel(categoryId)}」`;
+  const standardType = MANUAL_ACTIVITY_CATEGORIES.find(
+    (energyType) => scope3CategoryIdForEnergyType(energyType) === categoryId,
+  );
+  return standardType
+    ? `「${ENTRY_CATEGORY_GROUP_LABELS.standard}」の「${MANUAL_ACTIVITY_CATEGORY_MAP[standardType].labelJP}」、または${ideaOption}`
+    : ideaOption;
 };
 
 export interface EntryCategoryOption {

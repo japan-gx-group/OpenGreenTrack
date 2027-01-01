@@ -12,6 +12,7 @@ import { ChevronDown, ChevronRight, Loader2, Pencil } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Modal } from '@/components/ui/Modal.client';
 import { formatEmissionsNumber } from '@/lib/emissionsFormat';
+import { scope3EntryOptionGuide } from '@/features/data-input/services/entryCategory';
 import { DECIMAL_PATTERN, normalizeAmountInput } from '@/features/data-input/services/entrySubmission';
 import {
   getScope3CategoryDrilldown,
@@ -204,7 +205,7 @@ export const Scope3MethodPanel: React.FC<Scope3MethodPanelProps> = ({
     if (state.data.products.length === 0) {
       return (
         <div className="py-3 text-sm text-text-muted">
-          このカテゴリの積上げ算定結果はまだありません。データ入力画面の「データ入力」タブで、カテゴリの「IDEA 原単位（Scope 3 積上げ・カテゴリ1〜15）」から該当カテゴリを選んで登録し、算定を実行してください。
+          このカテゴリの積上げ算定結果はまだありません。データ入力画面の「データ入力」タブで、カテゴリから{scope3EntryOptionGuide(categoryId)}を選んで登録し、算定を実行してください。
         </div>
       );
     }
