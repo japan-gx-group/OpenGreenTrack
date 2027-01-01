@@ -15,6 +15,7 @@ import {
   parseEntryCategoryValue,
   resolveEntryUnit,
   scope3CategoryLabel,
+  scope3EntryOptionGuide,
   toActivityEntryInitialValues,
   type EntryCategory,
 } from '../entryCategory';
@@ -86,6 +87,41 @@ describe('ラベル', () => {
     ).toBe(false);
     expect(isSameEntryCategory({ kind: 'scope3', categoryId: 1 }, { kind: 'scope3', categoryId: 1 })).toBe(true);
     expect(isSameEntryCategory({ kind: 'scope3', categoryId: 1 }, { kind: 'energy', energyType: 'fuel' })).toBe(false);
+  });
+});
+
+describe('scope3EntryOptionGuide', () => {
+  const standardGroup = '「標準係数（燃料・廃棄物・出張・通勤）」';
+  const ideaGroup = '「IDEA 原単位（Scope 3 積上げ・カテゴリ1〜15）」';
+
+  it.each([
+    [5, '廃棄物', 'カテゴリ5: 事業から出る廃棄物'],
+    [6, '出張', 'カテゴリ6: 出張'],
+    [7, '通勤', 'カテゴリ7: 雇用者の通勤'],
+  ])('カテゴリ%i は標準係数と IDEA 原単位の両方の選択肢を案内する', (categoryId, standard, idea) => {
+    expect(scope3EntryOptionGuide(categoryId)).toBe(
+      `${standardGroup}の「${standard}」、または${ideaGroup}の「${idea}」`,
+    );
+  });
+
+  it('標準係数の選択肢が無いカテゴリは IDEA 原単位だけを案内する', () => {
+    for (const categoryId of SCOPE3_CATEGORY_IDS.filter((id) => ![5, 6, 7].includes(id))) {
+      expect(scope3EntryOptionGuide(categoryId)).toBe(
+        `${ideaGroup}の「${scope3CategoryLabel(categoryId)}」`,
+      );
+    }
+  });
+
+  it('案内する名前は、入力フォームの選択肢に実際にある', () => {
+    const groups = buildEntryCategoryGroups({ mode: 'create', initialCategory: null });
+    for (const categoryId of SCOPE3_CATEGORY_IDS) {
+      const quoted = [...scope3EntryOptionGuide(categoryId).matchAll(/「([^」]+)」の「([^」]+)」/g)];
+      expect(quoted.length).toBeGreaterThan(0);
+      for (const [, groupLabel, optionLabel] of quoted) {
+        const group = groups.find((item) => item.label === groupLabel);
+        expect(group?.options.map((option) => option.label)).toContain(optionLabel);
+      }
+    }
   });
 });
 

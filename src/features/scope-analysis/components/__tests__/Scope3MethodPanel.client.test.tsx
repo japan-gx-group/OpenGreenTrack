@@ -2,15 +2,23 @@
 import React, { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, setInputValue, type RenderResult } from '@/lib/testing/render';
-import type { Scope3MethodCategoryItem } from '../../services/scopeAnalysisService';
+import {
+  getScope3CategoryDrilldown,
+  type Scope3MethodCategoryItem,
+} from '../../services/scopeAnalysisService';
 import { Scope3MethodPanel } from '../Scope3MethodPanel.client';
 
-// Scope3MethodPanel の直接入力値モーダルのコンポーネントテスト。
+// Scope3MethodPanel の直接入力値モーダルと、製品別内訳が空のときの案内のコンポーネントテスト。
 // 排出量欄の IME 正規化（全角数字が無言で弾かれ何も入力できない）を中心に、
 // 「画面に何が出て、onSaveDirect に何が渡るか」を検証する。
 // 正規化の規則そのもの（活動量入力と共通の normalizeAmountInput）は data-input 側で検証済みなので、
 // ここでは「活動量入力と同じ扱いになっているか」を画面の振る舞いとして固定する。
-// ドリルダウン取得（getScope3CategoryDrilldown）はモーダル経路では呼ばれないためモック不要。
+// ドリルダウン取得（getScope3CategoryDrilldown）はモーダル経路では呼ばれない。内訳の案内のテストでだけ結果を差し替える。
+
+vi.mock('../../services/scopeAnalysisService', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/scopeAnalysisService')>()),
+  getScope3CategoryDrilldown: vi.fn(),
+}));
 
 const ITEM: Scope3MethodCategoryItem = {
   categoryId: 1,
@@ -110,6 +118,34 @@ describe('Scope3MethodPanel の排出量の表示', () => {
     const text = result.container.textContent ?? '';
     expect(text).toContain('12.345');
     expect(text).toContain('30,690.594');
+  });
+});
+
+describe('Scope3MethodPanel の製品別内訳が空のときの案内', () => {
+  const openEmptyDrilldown = async (item: Scope3MethodCategoryItem): Promise<string> => {
+    vi.mocked(getScope3CategoryDrilldown).mockResolvedValue({ products: [], totalEmissions: 0, productCount: 0 });
+    const result = render(
+      <Scope3MethodPanel items={[item]} fiscalYearId="fy2024" onSwitchMethod={vi.fn()} onSaveDirect={vi.fn()} />,
+    );
+    mounted = result;
+    await act(async () => {
+      result.container.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click();
+    });
+    return result.container.textContent ?? '';
+  };
+
+  it('標準係数で登録できるカテゴリでは、IDEA 原単位だけでなく標準係数の選択肢も案内する', async () => {
+    const text = await openEmptyDrilldown({ ...ITEM, categoryId: 5, name: '事業から出る廃棄物' });
+
+    expect(text).toContain('積上げ算定結果はまだありません');
+    expect(text).toContain('「標準係数（燃料・廃棄物・出張・通勤）」の「廃棄物」、または「IDEA 原単位');
+  });
+
+  it('標準係数の選択肢が無いカテゴリでは、IDEA 原単位だけを案内する', async () => {
+    const text = await openEmptyDrilldown(ITEM);
+
+    expect(text).toContain('「IDEA 原単位（Scope 3 積上げ・カテゴリ1〜15）」の「カテゴリ1: 購入した製品・サービス」を選んで登録し');
+    expect(text).not.toContain('標準係数');
   });
 });
 
