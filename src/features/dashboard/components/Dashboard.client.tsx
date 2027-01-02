@@ -6,13 +6,14 @@ import clsx from 'clsx';
 import { PageHeading } from '@/components/layout/PageHeading';
 import { RefreshingIndicator } from '@/components/ui/RefreshingIndicator';
 import { LoadingIndicator } from '@/components/ui/PageLoading';
+import { AutoWidthYAxis } from '@/components/ui/AutoWidthYAxis.client';
 import { useFiscalYear } from '@/hooks/useFiscalYear';
 import { useAppRefresh } from '@/hooks/useAppRefresh';
 import { useReadOnly } from '@/hooks/useReadOnly';
 import { isFiscalYearEnded } from '@/lib/fiscal-year/fiscalYearPeriod';
 import { formatEmissionsNumber } from '@/lib/emissionsFormat';
 import { ArrowUpRight, X } from 'lucide-react';
-import { Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine, ResponsiveContainer, ComposedChart } from 'recharts';
+import { Bar, Line, XAxis, CartesianGrid, Tooltip, ReferenceLine, ResponsiveContainer, ComposedChart } from 'recharts';
 import {
   getDashboardData,
   getDashboardLocationOptions,
@@ -742,12 +743,8 @@ export const Dashboard = () => {
               <ComposedChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                 <CartesianGrid vertical={false} stroke="var(--color-border)" />
                 <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: 'var(--color-text-subtle)' }} />
-                <YAxis
-                  axisLine={false}
-                  tickLine={false}
+                <AutoWidthYAxis
                   tick={{ fontSize: 12, fill: 'var(--color-text-subtle)' }}
-                  // 目盛りにカンマが付くため、年度別の「100,000」が左端で欠けない幅にする。
-                  width={60}
                   tickFormatter={formatEmissionsAxisTick}
                 />
                 <Tooltip
