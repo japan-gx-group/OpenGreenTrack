@@ -110,4 +110,43 @@ describe('FactorFormModal', () => {
     expect(cancelRecalculation).toHaveBeenCalledTimes(1);
     unmount();
   });
+
+  // 見出しをクリックすると入力欄にフォーカスが移り、読み上げでも入力欄の名前として読まれるよう、
+  // 各 <label> の htmlFor と同じ id の入力欄があることを確かめる（Testing Library は入れていない）。
+  it.each([
+    { label: '係数名称', tagName: 'INPUT' },
+    { label: 'エネルギー種別・活動カテゴリ', tagName: 'SELECT' },
+    { label: '係数値', tagName: 'INPUT' },
+    { label: '単位', tagName: 'SELECT' },
+    { label: '適用年度', tagName: 'SELECT' },
+    { label: 'データソース', tagName: 'INPUT' },
+  ])('「$label」の見出しを表示したとき、htmlFor で同じ欄の中の入力欄に結び付ける', ({ label, tagName }) => {
+    const { container, unmount } = render(<FactorFormModal form={controller()} availableYears={[2026]} />);
+
+    const labelElement = Array.from(container.querySelectorAll('label')).find(
+      element => element.textContent?.replace('*', '').trim() === label,
+    );
+    expect(labelElement, `「${label}」の見出しが見つかりません`).toBeDefined();
+    const control = labelElement!.htmlFor ? container.querySelector(`#${labelElement!.htmlFor}`) : null;
+
+    expect(control?.tagName).toBe(tagName);
+    // 別の見出しの入力欄を指していないこと（同じ種類の select どうしを取り違えても tagName では気づけない）
+    expect(labelElement!.parentElement?.contains(control)).toBe(true);
+    unmount();
+  });
+
+  // disabled の欄はフォーカスを受け取れず、見出しをクリックしても移らない。
+  // 「Scope区分」と同じく、編集はできないままフォーカスは当たる readOnly にする。
+  it('「データソース」の欄を表示したとき、disabled ではなく readOnly にする', () => {
+    const { container, unmount } = render(<FactorFormModal form={controller()} availableYears={[2026]} />);
+
+    const source = container.querySelector<HTMLInputElement>('#factor-source');
+
+    expect({
+      disabled: source?.disabled,
+      readOnly: source?.readOnly,
+      ariaReadOnly: source?.getAttribute('aria-readonly'),
+    }).toEqual({ disabled: false, readOnly: true, ariaReadOnly: 'true' });
+    unmount();
+  });
 });

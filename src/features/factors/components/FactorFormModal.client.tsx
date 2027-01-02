@@ -36,8 +36,9 @@ export const FactorFormModal = ({ form, availableYears }: FactorFormModalProps) 
     >
       <form onSubmit={form.submit} className="flex-col gap-4">
         <div className="flex-col gap-1">
-          <label className="text-xs font-semibold text-text-muted">係数名称 <span className="text-danger">*</span></label>
+          <label className="text-xs font-semibold text-text-muted" htmlFor="factor-name">係数名称 <span className="text-danger">*</span></label>
           <input
+            id="factor-name"
             type="text"
             className="gt-field"
             placeholder="例: 都市ガス（自社算定値）"
@@ -49,11 +50,12 @@ export const FactorFormModal = ({ form, availableYears }: FactorFormModalProps) 
 
         <div className="flex gap-4">
           <div className="flex-col gap-1 flex-1">
-            <label className="text-xs font-semibold text-text-muted">エネルギー種別・活動カテゴリ</label>
+            <label className="text-xs font-semibold text-text-muted" htmlFor="factor-energy-type">エネルギー種別・活動カテゴリ</label>
             {/* 一覧のタブと同じ2群で optgroup にまとめる。フラットに21件並べると、
                 エネルギーでないもの（水道・出張・購入した製品・サービス）が
                 「エネルギー種別」の候補として混ざって見える。 */}
             <select
+              id="factor-energy-type"
               className="gt-field"
               value={form.values.energyType}
               onChange={e => {
@@ -100,8 +102,9 @@ export const FactorFormModal = ({ form, availableYears }: FactorFormModalProps) 
 
         <div className="flex gap-4">
           <div className="flex-col gap-1 flex-1">
-            <label className="text-xs font-semibold text-text-muted">係数値 <span className="text-danger">*</span></label>
+            <label className="text-xs font-semibold text-text-muted" htmlFor="factor-value">係数値 <span className="text-danger">*</span></label>
             <input
+              id="factor-value"
               type="number"
               step="0.000001"
               min="0"
@@ -112,9 +115,10 @@ export const FactorFormModal = ({ form, availableYears }: FactorFormModalProps) 
             />
           </div>
           <div className="flex-col gap-1 flex-1">
-            <label className="text-xs font-semibold text-text-muted">単位</label>
+            <label className="text-xs font-semibold text-text-muted" htmlFor="factor-unit">単位</label>
             {/* エネルギー種別の選択で既定単位が自動セットされる。ここでは候補から変更のみ可能。 */}
             <select
+              id="factor-unit"
               className="gt-field"
               required
               value={form.values.unit}
@@ -129,8 +133,9 @@ export const FactorFormModal = ({ form, availableYears }: FactorFormModalProps) 
 
         <div className="flex gap-4">
           <div className="flex-col gap-1 flex-1">
-            <label className="text-xs font-semibold text-text-muted">適用年度</label>
+            <label className="text-xs font-semibold text-text-muted" htmlFor="factor-applicable-year">適用年度</label>
             <select
+              id="factor-applicable-year"
               className="gt-field"
               value={form.values.applicableYear}
               onChange={e => form.setValues(prev => ({ ...prev, applicableYear: parseInt(e.target.value, 10) }))}
@@ -141,13 +146,16 @@ export const FactorFormModal = ({ form, availableYears }: FactorFormModalProps) 
             </select>
           </div>
           <div className="flex-col gap-1 flex-1">
-            <label className="text-xs font-semibold text-text-muted">データソース</label>
+            <label className="text-xs font-semibold text-text-muted" htmlFor="factor-source">データソース</label>
+            {/* 「Scope区分」と同じく disabled ではなく readOnly にし、見出しのクリックでフォーカスが移るようにする。
+                required は readOnly の欄では効かないため付けない。 */}
             <input
+              id="factor-source"
               type="text"
               className="gt-field"
-              required
               value="自社設定"
-              disabled
+              readOnly
+              aria-readonly
             />
           </div>
         </div>
