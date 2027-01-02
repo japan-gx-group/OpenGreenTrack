@@ -54,14 +54,14 @@ export const Scope3CategoryChart = ({ categories }: Scope3CategoryChartProps) =>
         // 中央ラベルは「番号（全角スペース）カテゴリ名」。全角スペースはデザイン正に合わせる。
         label: `${pad2(active.id)}\u3000${active.displayName ?? active.name}`,
         value: active.value,
-        sub: `${active.percentage} ・ t-CO₂e`,
+        sub: `${active.percentage} ・ t-CO2e`,
         color: colorAt(hovered!),
         labelColor: colorAt(hovered!),
       }
     : {
         label: 'Scope 3 合計',
         value: formatEmissionsNumber(total),
-        sub: 't-CO₂e',
+        sub: 't-CO2e',
         color: 'var(--color-text-main)',
         labelColor: 'var(--color-text-label)',
       };
@@ -113,7 +113,7 @@ export const Scope3CategoryChart = ({ categories }: Scope3CategoryChartProps) =>
         <div className="grid grid-cols-[26px_1fr_92px_132px] items-center gap-3.5 border-b border-border-light px-0.5 pb-2.5 text-[10.5px] uppercase tracking-[0.06em] text-text-label">
           <span />
           <span>カテゴリ</span>
-          <span className="text-right">t-CO₂e</span>
+          <span className="text-right">t-CO2e</span>
           <span className="text-right">構成比</span>
         </div>
         {categories.map((category, index) => {

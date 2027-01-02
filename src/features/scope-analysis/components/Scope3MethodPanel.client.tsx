@@ -216,7 +216,7 @@ export const Scope3MethodPanel: React.FC<Scope3MethodPanelProps> = ({
             <tr className="border-b border-border-light text-left text-[10.5px] uppercase tracking-[0.06em] text-text-label">
               <th className="px-2 py-1.5 font-medium">製品</th>
               <th className="px-2 py-1.5 text-right font-medium">活動量</th>
-              <th className="px-2 py-1.5 text-right font-medium">排出量 (t-CO₂e)</th>
+              <th className="px-2 py-1.5 text-right font-medium">排出量 (t-CO2e)</th>
               <th className="px-2 py-1.5 text-right font-medium">構成比</th>
             </tr>
           </thead>
@@ -248,9 +248,9 @@ export const Scope3MethodPanel: React.FC<Scope3MethodPanelProps> = ({
           <tr className="border-b border-border-light text-left text-[10.5px] uppercase tracking-[0.06em] text-text-label">
             <th className="px-2 py-2 font-medium">カテゴリ</th>
             <th className="px-2 py-2 font-medium">算定方法</th>
-            <th className="px-2 py-2 text-right font-medium">直接入力値 (t-CO₂e)</th>
-            <th className="px-2 py-2 text-right font-medium">積上げ算定値 (t-CO₂e)</th>
-            <th className="px-2 py-2 text-right font-medium">採用値 (t-CO₂e)</th>
+            <th className="px-2 py-2 text-right font-medium">直接入力値 (t-CO2e)</th>
+            <th className="px-2 py-2 text-right font-medium">積上げ算定値 (t-CO2e)</th>
+            <th className="px-2 py-2 text-right font-medium">採用値 (t-CO2e)</th>
             <th className="px-2 py-2 text-right font-medium">操作</th>
           </tr>
         </thead>
@@ -370,7 +370,7 @@ export const Scope3MethodPanel: React.FC<Scope3MethodPanelProps> = ({
             </div>
           )}
           <label className="flex flex-col gap-1 text-sm">
-            <span className="text-text-label">排出量（t-CO₂e）</span>
+            <span className="text-text-label">排出量（t-CO2e）</span>
             <input
               type="text"
               inputMode="decimal"
