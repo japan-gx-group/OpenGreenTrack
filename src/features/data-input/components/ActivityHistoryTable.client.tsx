@@ -41,7 +41,7 @@ export const ActivityHistoryTable = ({
           <th style={{ width: '70px' }}>単位</th>
           <th className="gt-num" style={{ width: '140px' }}>排出量 (t-CO2e)</th>
           <th style={{ width: '220px' }}>適用係数</th>
-          <th style={{ width: '110px' }}>対象期間</th>
+          <th style={{ width: '110px' }}>対象年月</th>
           <th style={{ width: '100px' }}>ステータス</th>
           <th style={{ width: '150px' }}>登録日時</th>
           <th style={{ width: '64px' }}>帳票</th>

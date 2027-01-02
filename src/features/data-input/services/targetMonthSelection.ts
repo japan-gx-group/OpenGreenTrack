@@ -24,7 +24,7 @@ export interface TargetMonthFiscalYear extends FiscalYearPeriod {
 export interface TargetMonthOption {
   /** YYYY-MM */
   value: string;
-  /** 「2026年3月」形式（入力履歴の対象期間表記と統一）。 */
+  /** 「2026年3月」形式（入力履歴の対象年月表記と統一）。 */
   label: string;
   /** 未来月（当月より後）は見せたうえで選ばせない。 */
   disabled: boolean;
