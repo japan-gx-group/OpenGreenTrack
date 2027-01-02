@@ -17,8 +17,10 @@ import type { ShowToast } from '@/hooks/useToast';
 import {
   RETRY_GAVE_UP_MESSAGE,
   buildCalculationMessages,
+  hasCalculationFailure,
   requestCalculationBatch,
   type CalculationBatchRequestResult,
+  type CalculationNotice,
 } from '../services/autoCalculation';
 import { collectFiscalYearIdsForPeriodStarts } from '../services/inlineCalculation';
 import { useCalculationScheduler } from './useCalculationScheduler';
@@ -35,8 +37,8 @@ export interface UseActivityCalculationParams {
 }
 
 export interface ActivityCalculation {
-  /** 保存した年月の年度をまとめて算定する。結果は通知メッセージとして返す */
-  runAutoCalculation: (periodStarts: string[]) => Promise<string[]>;
+  /** 保存した年月の年度をまとめて算定する。結果は通知メッセージと失敗の有無で返す */
+  runAutoCalculation: (periodStarts: string[]) => Promise<CalculationNotice>;
   /** 再試行待ちを取り消して今すぐ算定する（正式係数での再算定など、他の導線からも使う） */
   runNow: ReturnType<typeof useCalculationScheduler>['runNow'];
   isRunning: boolean;
@@ -67,22 +69,25 @@ export function useActivityCalculation({
         const messages = gaveUp
           ? [RETRY_GAVE_UP_MESSAGE]
           : buildCalculationMessages(result, { uncoveredCount: 0, isRetry: true });
-        showToast(messages.join('\n'), gaveUp ? 'error' : 'success');
+        showToast(messages.join('\n'), gaveUp || hasCalculationFailure(result) ? 'error' : 'success');
       },
     });
   const isWaiting = calculationState.retryAt !== null;
 
   const runAutoCalculation = useCallback(
-    async (periodStarts: string[]): Promise<string[]> => {
+    async (periodStarts: string[]): Promise<CalculationNotice> => {
       if (!organizationId) {
-        return ['組織情報を確認できなかったため、排出量の自動計算をスキップしました。'];
+        return { messages: ['組織情報を確認できなかったため、排出量の自動計算をスキップしました。'], failed: true };
       }
       const { fiscalYearIds, uncoveredCount } = collectFiscalYearIdsForPeriodStarts(
         fiscalYears,
         periodStarts,
       );
       const result = await runScheduledCalculation(fiscalYearIds);
-      return buildCalculationMessages(result, { uncoveredCount });
+      return {
+        messages: buildCalculationMessages(result, { uncoveredCount }),
+        failed: hasCalculationFailure(result),
+      };
     },
     [organizationId, fiscalYears, runScheduledCalculation],
   );
@@ -105,7 +110,10 @@ export function useActivityCalculation({
       );
       const result = await runNow(fiscalYearIds);
       await refreshHistory();
-      showToast(buildCalculationMessages(result, { uncoveredCount, isRetry: true }).join('\n'), 'success');
+      showToast(
+        buildCalculationMessages(result, { uncoveredCount, isRetry: true }).join('\n'),
+        hasCalculationFailure(result) ? 'error' : 'success',
+      );
     } finally {
       setIsRecalculating(false);
     }

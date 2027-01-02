@@ -250,6 +250,18 @@ export const buildCalculationMessages = (
   return messages;
 };
 
+/** 保存後の自動計算の通知。failed はトーストを失敗として出すかどうかに使う。 */
+export interface CalculationNotice {
+  messages: string[];
+  failed: boolean;
+}
+
+/**
+ * 算定に失敗した年度があるか。レート制限の持ち越しは自動で再試行し、未算定の理由や係数の読み替えは
+ * 案内にとどまるため、失敗には含めない。
+ */
+export const hasCalculationFailure = (result: CalculationRunResult): boolean => result.failures.length > 0;
+
 /** 自動再試行の上限に達して諦めたときの案内。手動の再計算導線へ誘導する。 */
 export const RETRY_GAVE_UP_MESSAGE =
   '排出量の自動計算の再試行が上限に達しました。データは保存済みです。入力履歴の「未算定分を再計算」から再度お試しください。';

@@ -12,6 +12,7 @@ import {
   updateManualActivityRecord,
   updateScope3ActivityRecord,
 } from '../services/activityRecordService';
+import type { CalculationNotice } from '../services/autoCalculation';
 import { toActivityEntryInitialValues } from '../services/entryCategory';
 import { findFiscalYearForDate } from '../services/inlineCalculation';
 import type {
@@ -28,7 +29,7 @@ const ENTRY_PATH_MISMATCH_MESSAGE = '登録済みの記録は Scope 1・2 と Sc
 export interface UseActivityRecordEditorParams {
   fiscalYears: FiscalYearOption[];
   /** 値の変更後に旧年度・新年度を再算定する */
-  runAutoCalculation: (periodStarts: string[]) => Promise<string[]>;
+  runAutoCalculation: (periodStarts: string[]) => Promise<CalculationNotice>;
   refreshHistory: () => Promise<void>;
   showToast: ShowToast;
 }
@@ -84,9 +85,9 @@ export function useActivityRecordEditor({
     if (!editingRecord) return;
     const oldPeriodStart = editingRecord.periodStart;
     await updateManualActivityRecord(editingRecord.id, input);
-    const calcMessages = await runAutoCalculation([oldPeriodStart, input.periodStart]);
+    const calculation = await runAutoCalculation([oldPeriodStart, input.periodStart]);
     await refreshHistory();
-    showToast(['活動量を更新しました。', ...calcMessages].join('\n'), 'success');
+    showToast(['活動量を更新しました。', ...calculation.messages].join('\n'), calculation.failed ? 'error' : 'success');
   };
 
   // Scope3積上げレコードの編集保存。手動入力の編集（saveManual）と同じ再算定導線。
@@ -94,9 +95,9 @@ export function useActivityRecordEditor({
     if (!editingRecord) return;
     const oldPeriodStart = editingRecord.periodStart;
     await updateScope3ActivityRecord(editingRecord.id, input);
-    const calcMessages = await runAutoCalculation([oldPeriodStart, input.periodStart]);
+    const calculation = await runAutoCalculation([oldPeriodStart, input.periodStart]);
     await refreshHistory();
-    showToast(['Scope3積上げデータを更新しました。', ...calcMessages].join('\n'), 'success');
+    showToast(['Scope3積上げデータを更新しました。', ...calculation.messages].join('\n'), calculation.failed ? 'error' : 'success');
   };
 
   const save = async (entry: ActivityEntryInput) => {
@@ -122,7 +123,11 @@ export function useActivityRecordEditor({
       const refreshMessages = await refreshAggregatesForPeriod(deletedPeriodStart);
       await refreshHistory();
       setEditingRecord(null);
-      showToast(['活動量を削除しました。', ...refreshMessages].join('\n'), 'success');
+      // refreshMessages は集計の更新に失敗したときだけ入る。
+      showToast(
+        ['活動量を削除しました。', ...refreshMessages].join('\n'),
+        refreshMessages.length > 0 ? 'error' : 'success',
+      );
     } catch (err) {
       showToast(err instanceof Error ? err.message : '活動量の削除に失敗しました。', 'error');
     } finally {
